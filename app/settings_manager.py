@@ -121,6 +121,7 @@ class SettingsManager:
         self.resource_dir = self._resolve_resource_dir()
         self.config_path = self.base_dir / "config.yaml"
         self._config = self._load_or_create()
+        self.loaded_config_mtime = self.config_path.stat().st_mtime_ns
         self.ensure_directories()
 
     def _resolve_base_dir(self) -> Path:
@@ -160,6 +161,7 @@ class SettingsManager:
         self._config = config
         text = yaml.safe_dump(config, sort_keys=False)
         atomic_write_text(self.config_path, text)
+        self.loaded_config_mtime = self.config_path.stat().st_mtime_ns
 
     def ensure_directories(self) -> None:
         self.incoming_batch_folder.mkdir(parents=True, exist_ok=True)
@@ -214,6 +216,3 @@ class SettingsManager:
             return True
         except Exception:
             return False
-
-
-

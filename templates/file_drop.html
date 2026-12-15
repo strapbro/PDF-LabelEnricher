@@ -1,0 +1,115 @@
+<script>
+(() => {
+  const dropZone = document.querySelector('.drop-zone');
+  const uploadForm = dropZone.closest('form');
+  const fileInput = uploadForm.querySelector('input[type=file]');
+  const pendingCount = document.querySelector('.pending-count');
+  const pendingFileList = uploadForm.querySelector('.pending-file-list');
+
+  const T = {
+    pending: {{ tr("Pending selection: {count} file(s)", count="__COUNT__")|tojson }},
+    amazonZip: {{ tr("Amazon ZIP")|tojson }},
+    zip: {{ tr("ZIP")|tojson }},
+    ebayCsv: {{ tr("eBay CSV")|tojson }},
+    csv: {{ tr("CSV")|tojson }},
+    amazonTxt: {{ tr("Amazon TXT")|tojson }},
+    ebayPdf: {{ tr("eBay PDF")|tojson }},
+    amazonPdf: {{ tr("Amazon PDF")|tojson }},
+    pdf: {{ tr("PDF")|tojson }},
+    png: {{ tr("PNG")|tojson }},
+    file: {{ tr("File")|tojson }},
+  };
+
+  let dt = new DataTransfer();
+
+  function refreshPending() {
+    pendingCount.textContent = T.pending.replace('__COUNT__', String(dt.files.length));
+    pendingCount.classList.toggle('pending-active', dt.files.length > 0);
+    if (!pendingFileList) return;
+    if (!dt.files.length) {
+      pendingFileList.innerHTML = '';
+      return;
+    }
+    const describe = (file) => {
+      const name = String(file.name || '');
+      const lower = name.toLowerCase();
+      if (lower.endsWith('.zip')) {
+        if (lower.includes('amznbulklabels')) return T.amazonZip;
+        return T.zip;
+      }
+      if (lower.endsWith('.csv')) {
+        if (lower.includes('ebay') || lower.includes('ordersreport')) return T.ebayCsv;
+        return T.csv;
+      }
+      if (lower.endsWith('.txt')) return T.amazonTxt;
+      if (lower.endsWith('.xlsx')) return 'Walmart XLSX';
+      if (lower.endsWith('.png')) return T.png;
+      if (lower.endsWith('.pdf')) {
+        if (lower.includes('ebay')) return T.ebayPdf;
+        if (lower.includes('amazon') || lower.includes('amzn')) return T.amazonPdf;
+        return T.pdf;
+      }
+      return T.file;
+    };
+    const list = document.createElement('ul');
+    for (const file of dt.files) {
+      const line = document.createElement('li');
+      const type = document.createElement('strong');
+      type.textContent = describe(file);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', {{ tr('Remove')|tojson }} + ' ' + file.name);
+      const index = list.children.length;
+      remove.onclick = () => {
+        dt.items.remove(index);
+        fileInput.files = dt.files;
+        refreshPending();
+        (pendingFileList.querySelector('button') || dropZone).focus();
+      };
+      line.append(type, ' ', file.name, remove);
+      list.append(line);
+    }
+    pendingFileList.replaceChildren(list);
+  }
+  function addFiles(fileList) {
+    for (const f of fileList) dt.items.add(f);
+    fileInput.files = dt.files;
+    refreshPending();
+  }
+
+  fileInput.addEventListener('change', (e) => addFiles(e.target.files));
+
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  ['dragenter','dragover'].forEach(evt => dropZone.addEventListener(evt, e => {
+    e.preventDefault();
+    dropZone.classList.add('active');
+  }));
+
+  ['dragleave','drop'].forEach(evt => dropZone.addEventListener(evt, e => {
+    e.preventDefault();
+    dropZone.classList.remove('active');
+  }));
+
+  dropZone.addEventListener('drop', e => {
+    addFiles(e.dataTransfer.files);
+  });
+
+  uploadForm.addEventListener('submit', () => {
+    setTimeout(() => {
+      dt = new DataTransfer();
+      fileInput.value = '';
+      refreshPending();
+    }, 0);
+  });
+
+  refreshPending();
+})();
+</script>

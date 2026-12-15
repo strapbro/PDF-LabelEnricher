@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import threading
 from difflib import SequenceMatcher
+from functools import lru_cache
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -42,16 +43,23 @@ batch_manager = BatchManager(settings)
 item_db = batch_manager.item_db
 
 
+def _ui_context(request: Request) -> dict[str, Any]:
+    # Preferences belong to this response, never to the shared template environment.
+    ui = settings.config.get("ui", {}) or {}
+    lang = _current_ui_lang()
+    return {
+        "comic_mode": bool(ui.get("comic_mode", False)),
+        "ui_font_mode": str(ui.get("font_mode") or "default"),
+        "ui_theme_mode": str(ui.get("theme_mode") or "dark"),
+        "ui_language_mode": lang,
+        "tr": lambda text, **kwargs: translate_ui(text, lang=lang, **kwargs),
+    }
+
+
+@lru_cache(maxsize=1)
 def _templates() -> Jinja2Templates:
-    tpl = Jinja2Templates(directory=str(settings.resource_dir / "templates"))
-    ui_cfg = settings.config.get("ui", {}) or {}
-    tpl.env.globals["comic_mode"] = bool(ui_cfg.get("comic_mode", False))
-    tpl.env.globals["ui_font_mode"] = str(ui_cfg.get("font_mode", "default") or "default")
-    tpl.env.globals["ui_theme_mode"] = str(ui_cfg.get("theme_mode", "dark") or "dark")
-    lang = normalize_ui_language(str(ui_cfg.get("language_mode", "en") or "en"))
-    tpl.env.globals["ui_language_mode"] = lang
-    tpl.env.globals["tr"] = lambda text, **kwargs: translate_ui(text, lang=lang, **kwargs)
-    return tpl
+    return Jinja2Templates(directory=str(settings.resource_dir / "templates"), context_processors=[_ui_context])
+
 
 def _current_ui_lang() -> str:
     ui_cfg = settings.config.get("ui", {}) or {}
@@ -88,19 +96,33 @@ def _combined_pdf_browser_url(path: str, message: str = "") -> str:
 
 
 def _batch_counts_text(summary: dict[str, Any]) -> str:
-    return _ui(
-        "Matched: {matched}, unresolved: {unresolved}, errors: {errors}, duplicates skipped: {skipped}",
-        matched=summary.get("matched", 0),
-        unresolved=summary.get("unresolved", 0),
-        errors=summary.get("errors", 0),
-        skipped=summary.get("duplicates_skipped", 0),
-    )
+    metrics = [
+        ("Matched", "matched"), ("Unprocessed", "unresolved"),
+        ("Errors", "errors"), ("Duplicates skipped", "duplicates_skipped"),
+    ]
+    return _join_ui_parts([
+        f"{_ui(label)} {summary.get(key, 0)}"
+        for label, key in metrics if key == "matched" or summary.get(key)
+    ], sep=" · ")
 
 
 def _tail_log(path: Path, lines: int = 50) -> list[str]:
     if not path.exists():
         return []
-    return path.read_text(encoding="utf-8", errors="ignore").splitlines()[-lines:]
+    # Read complete UTF-8 lines at the end without loading months of history.
+    chunks = []
+    with path.open("rb") as log:
+        offset = log.seek(0, os.SEEK_END)
+        breaks = 0
+        while offset and breaks <= lines:
+            size = min(offset, 8192)
+            offset -= size
+            log.seek(offset)
+            chunk = log.read(size)
+            chunks.append(chunk)
+            breaks += chunk.count(b"\n")
+    return b"".join(reversed(chunks)).decode("utf-8", errors="ignore").splitlines()[-lines:]
+
 
 def _open_file(path: Path) -> bool:
     try:
@@ -359,6 +381,7 @@ def _unresolved_for_ui() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for row in _unresolved():
         rr = dict(row)
+        rr["filename"] = Path(str(row.get("label_pdf", ""))).name
         rr["reason_human"] = _human_reason(str(row.get("reason", "")))
         rr = _annotate_unresolved_row(rr)
         out.append(rr)
@@ -370,27 +393,26 @@ def _needs_review_count() -> int:
     return sum(1 for r in rows if str(r.get("needs_review", "0")).strip() == "1")
 
 
-def _needs_review_rows(limit: int = 15) -> list[dict[str, Any]]:
-    rows = item_db.load_rows()
-    return [r for r in rows if str(r.get("needs_review", "0")).strip() == "1"][:limit]
+def _queue_guard_redirect(messages: list[str] | None = None) -> RedirectResponse | None:
+    """Never offer a batch for printing while either queue needs attention."""
+    unresolved = len(batch_manager._load_unresolved_queue(refresh_identity=False))
+    if unresolved:
+        url = "/unprocessed"
+        reason = _ui("Match labels before opening the PDF.")
+    else:
+        review = _needs_review_count()
+        if not review:
+            return None
+        url = "/items/review"
+        reason = _ui("Review items before opening the PDF.")
+    return _redirect_with_message(url, _join_ui_parts([reason, *(messages or [])]))
 
 
-def _auto_added_review_count() -> int:
-    return item_db.auto_added_review_count()
-
-def _queue_counts() -> tuple[int, int]:
-    unresolved_count = len(_unresolved())
-    review_count = _needs_review_count()
-    return unresolved_count, review_count
-
-
-def _queue_guard_redirect(action: str = "opening combined pdf", *, include_review_queue: bool = True) -> RedirectResponse | None:
-    unresolved_count, review_count = _queue_counts()
-    if unresolved_count > 0:
-        return _redirect_ui("/unprocessed", "Address {count} unprocessed label(s) before {action}.", count=unresolved_count, action=_ui(action))
-    if include_review_queue and review_count > 0:
-        return _redirect_ui("/items/review", "Address {count} items needing review before {action}.", count=review_count, action=_ui(action))
-    return None
+def _after_resolution(messages: list[str]) -> RedirectResponse:
+    blocked = _queue_guard_redirect(messages)
+    if blocked is not None:
+        return blocked
+    return _redirect_with_message("/", _join_ui_parts(messages + [_ui("Both queues are clear. Open the combined PDF.")]))
 
 
 def _settings_changed_since_latest_batch() -> bool:
@@ -399,21 +421,20 @@ def _settings_changed_since_latest_batch() -> bool:
     if not batch_dir or not batch_dir.exists():
         return False
     try:
-        baseline = batch_dir.stat().st_mtime + 0.5
+        if snap.get("print_input_digest"):
+            if settings.config_path.exists() and settings.config_path.stat().st_mtime_ns != getattr(settings, "loaded_config_mtime", None):
+                return True
+            return snap["print_input_digest"] != batch_manager.print_input_digest()
+        # Existing archives have timestamps only.
+        baseline = batch_dir.stat().st_mtime
         candidates = [settings.config_path, settings.items_csv_path]
         for path in candidates:
             if path.exists() and path.stat().st_mtime > baseline:
                 return True
         return False
-    except Exception:
-        return False
+    except (OSError, ValueError):
+        return True
 
-
-def _safe_items_mtime_iso() -> str:
-    try:
-        return datetime.fromtimestamp(settings.items_csv_path.stat().st_mtime).isoformat()
-    except Exception:
-        return ""
 
 def _items_link_targets(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
@@ -438,14 +459,6 @@ def _items_link_targets(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
             out.append({"platform": platform, "id_type": id_type, "id_value": id_value, "title": title})
     out.sort(key=lambda x: (x["platform"], x["id_type"], x["id_value"]))
     return out
-
-def _items_backup_count() -> int:
-    try:
-        return len(list(item_db.backups_dir.glob("items_*.csv")))
-    except Exception:
-        return 0
-
-
 
 def _norm_merge_text(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", str(value or "").strip().lower()).strip()
@@ -500,7 +513,6 @@ def _build_items_assist(rows: list[dict[str, Any]], hints: list[dict[str, str]])
     row_meta_by_key: dict[str, dict[str, Any]] = {}
     label_groups: dict[str, list[str]] = {}
     title_groups: dict[str, list[str]] = {}
-    title_bucket_groups: dict[str, list[str]] = {}
     sku_groups: dict[str, list[str]] = {}
     hint_signature_groups: dict[tuple[str, str, str, str], list[str]] = {}
 
@@ -573,8 +585,6 @@ def _build_items_assist(rows: list[dict[str, Any]], hints: list[dict[str, str]])
         _append_group(title_groups, title, row_key)
         for sku in skus:
             _append_group(sku_groups, sku, row_key)
-        for bucket in title_buckets:
-            _append_group(title_bucket_groups, bucket, row_key)
 
     for row_key, meta in row_meta_by_key.items():
         candidate_keys: set[str] = set()
@@ -584,8 +594,9 @@ def _build_items_assist(rows: list[dict[str, Any]], hints: list[dict[str, str]])
             candidate_keys.update(label_groups.get(meta["label"], []))
         if meta["title"]:
             candidate_keys.update(title_groups.get(meta["title"], []))
-        for bucket in meta["title_buckets"]:
-            candidate_keys.update(title_bucket_groups.get(bucket, []))
+        # A fuzzy title alone can score at most 70 + 20 + 25 = 115, below 120.
+        # Exact titles, labels, hints and SKUs cover every eligible pair. Keep
+        # the title buckets for scoring those pairs, not for generating pairs.
         for sku in meta["skus"]:
             candidate_keys.update(sku_groups.get(sku, []))
         candidate_keys.discard(row_key)
@@ -644,7 +655,7 @@ def _build_items_assist(rows: list[dict[str, Any]], hints: list[dict[str, str]])
                 "preview": _join_ui_parts([_row_display_name(other_row), ", ".join(reasons[:2]) if reasons else "possible duplicate"], sep=" | "),
             })
 
-        ranked.sort(key=lambda x: (-int(x.get("score", 0)), str(x.get("label", "")).lower()))
+        ranked.sort(key=lambda x: (-int(x.get("score", 0)), str(x.get("label", "")).lower(), x["row_key"]))
         merge_candidates[row_key] = ranked[:5]
     return hint_matches, merge_candidates
 
@@ -2023,20 +2034,16 @@ def create_app() -> FastAPI:
     def dashboard(request: Request, msg: str = "", stale_open: int = 0, open_pdf: str = ""):
         status = batch_manager.scan_inputs()
         latest_batch = batch_manager.latest_batch_snapshot()
-        reprocess_preview = batch_manager.latest_batch_reprocess_candidates()
+        review = [r for r in item_db.load_rows() if str(r.get("needs_review", "0")).strip() == "1"]
         return _templates().TemplateResponse(
-            "dashboard.html",
-            {
-                "request": request,
+            request=request, name="dashboard.html", context={
                 "status": status,
                 "message": msg,
                 "log_lines": _tail_log(settings.logs_folder / "label_enricher.log"),
-                "unresolved": _unresolved_for_ui(),
                 "latest_batch": latest_batch,
-                "reprocess_preview": reprocess_preview,
-                "needs_review_count": _needs_review_count(),
-                "needs_review_rows": _needs_review_rows(),
-                "auto_added_review_count": _auto_added_review_count(),
+                "needs_review_count": len(review),
+                "needs_review_rows": review[:15],
+                "auto_added_review_count": item_db.auto_added_review_count(review),
                 "stale_open": bool(stale_open),
                 "open_pdf": open_pdf,
             },
@@ -2046,7 +2053,10 @@ def create_app() -> FastAPI:
     def batch_table_page(request: Request, batch: str = "latest", msg: str = ""):
         dirs = _batch_dirs()
         if not dirs:
-            return _templates().TemplateResponse("batch_table.html", {"request": request, "message": _ui("No processed batches found."), "rows": [], "batch_options": [], "selected_batch": "", "summary": {}, "default_sort": "process_index"})
+            return _templates().TemplateResponse(request=request, name="batch_table.html", context={
+                "message": _ui("No processed batches found."), "rows": [], "batch_options": [],
+                "selected_batch": "", "summary": {}, "default_sort": "process_index",
+            })
 
         selected_dir: Path
         if batch and batch != "latest":
@@ -2060,9 +2070,7 @@ def create_app() -> FastAPI:
         batch_options = [{"name": p.name, "timestamp": datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")} for p in dirs[:50]]
 
         return _templates().TemplateResponse(
-            "batch_table.html",
-            {
-                "request": request,
+            request=request, name="batch_table.html", context={
                 "message": msg,
                 "rows": rows,
                 "batch_options": batch_options,
@@ -2091,6 +2099,10 @@ def create_app() -> FastAPI:
         if quick_action != "upload_process_open":
             return _redirect_ui("/", "Uploaded {count} file(s) to staging", count=saved)
 
+        return await process_staged(request, duplicate_action, quick_action, auto_print_after_process, saved)
+
+    async def process_staged(request: Request, duplicate_action: str, quick_action: str,
+                             auto_print_after_process: str | None, saved: int = 0):
         result = await run_in_threadpool(batch_manager.process_batch, duplicate_action=duplicate_action)
         if result.get("needs_duplicate_confirmation"):
             return _templates().TemplateResponse(request=request, name="duplicate_confirm.html", context={
@@ -2098,34 +2110,34 @@ def create_app() -> FastAPI:
                 "auto_print_after_process": auto_print_after_process or "",
             })
         if not result.get("ok"):
+            if not saved:
+                return _redirect_with_message("/", str(result.get("error", _ui("Batch failed"))))
             return _redirect_ui("/", "Uploaded {count} file(s). Process failed: {error}", count=saved, error=result.get("error", _ui("Batch failed")))
 
         report = result.get("report", {})
         summary = report.get("summary", {})
         warnings = report.get("warnings", {}) if isinstance(report, dict) else {}
         parts = [
-            _ui("Uploaded {count} file(s). Batch complete.", count=saved),
+            _ui("Uploaded {count} file(s). Batch complete.", count=saved) if saved else _ui("Batch complete."),
             _batch_counts_text(summary),
         ]
         sci_count = int((warnings or {}).get("scientific_notation_item_numbers", 0) or 0)
         if sci_count > 0:
             parts.append(_ui("Warning: eBay CSV item numbers looked spreadsheet-formatted on {count} row(s). Re-download the Orders Report from eBay and upload the original CSV without opening/saving it in Excel.", count=sci_count))
 
-        unresolved_count, review_count = _queue_counts()
-        if unresolved_count > 0:
-            parts.append(_ui("Address {count} unprocessed label(s) before opening combined pdf.", count=unresolved_count))
-            return _redirect_with_message("/unprocessed", _join_ui_parts(parts))
-        if review_count > 0:
-            parts.append(_ui("Address {count} items needing review before opening combined pdf.", count=review_count))
-            return _redirect_with_message("/items/review", _join_ui_parts(parts))
+        guard = _queue_guard_redirect(parts)
+        if guard is not None:
+            return guard
 
         if int(summary.get("matched", 0) or 0) > 0:
-            combined = batch_manager.combine_latest_output_pdfs()
-            if combined.get("ok") and combined.get("path"):
+            combined = await run_in_threadpool(batch_manager.combine_latest_output_pdfs)
+            if combined.get("ok") and quick_action != "upload_process_open":
+                parts.append(_ui("Combined PDF ready ({count} files)", count=combined.get("count", 0)))
+            elif combined.get("ok") and combined.get("path"):
                 combined_path = Path(str(combined.get("path", "")))
                 auto_print_enabled = _parse_bool(auto_print_after_process, False)
                 if auto_print_enabled:
-                    if _print_file(combined_path):
+                    if await run_in_threadpool(_print_file, combined_path):
                         parts.append(_ui("Sent combined PDF to default printer"))
                     else:
                         parts.append(_ui("Auto-print only works with Adobe Acrobat."))
@@ -2154,43 +2166,7 @@ def create_app() -> FastAPI:
     @app.post("/process")
     async def process_batch(request: Request, duplicate_action: str = Form("confirm"),
                             quick_action: str = Form("process"), auto_print_after_process: str | None = Form(None)):
-        if quick_action == "upload_process_open":
-            return await upload(request=request, files=[], quick_action=quick_action,
-                                auto_print_after_process=auto_print_after_process, duplicate_action=duplicate_action)
-        result = await run_in_threadpool(batch_manager.process_batch, duplicate_action=duplicate_action)
-        if result.get("needs_duplicate_confirmation"):
-            return _templates().TemplateResponse(request=request, name="duplicate_confirm.html", context={
-                "duplicates": result["duplicates"], "quick_action": "process", "auto_print_after_process": "",
-            })
-        if not result.get("ok"):
-            return _redirect_with_message("/", str(result.get("error", _ui("Batch failed"))))
-        report = result.get("report", {})
-        summary = report.get("summary", {})
-        warnings = report.get("warnings", {}) if isinstance(report, dict) else {}
-        parts = [_ui("Batch complete."), _batch_counts_text(summary)]
-        sci_count = int((warnings or {}).get("scientific_notation_item_numbers", 0) or 0)
-        if sci_count > 0:
-            parts.append(_ui("Warning: eBay CSV item numbers looked spreadsheet-formatted on {count} row(s). Re-download the Orders Report from eBay and upload the original CSV without opening/saving it in Excel.", count=sci_count))
-        unresolved_count, review_count = _queue_counts()
-        if unresolved_count > 0:
-            parts.append(_ui("Address {count} unprocessed label(s) before opening combined pdf.", count=unresolved_count))
-            return _redirect_with_message("/unprocessed", _join_ui_parts(parts))
-        if review_count > 0:
-            parts.append(_ui("Address {count} items needing review before opening combined pdf.", count=review_count))
-            return _redirect_with_message("/items/review", _join_ui_parts(parts))
-        if int(summary.get("matched", 0) or 0) > 0:
-            combined = batch_manager.combine_latest_output_pdfs()
-            if combined.get("ok"):
-                parts.append(_ui("Combined PDF ready ({count} files)", count=combined.get("count", 0)))
-        if int(summary.get("processed_slips", 0) or 0) > 0:
-            parts.append(
-                _ui(
-                    "Packing slips synced: {processed} (items touched: {touched})",
-                    processed=summary.get("processed_slips", 0),
-                    touched=summary.get("synced_items", 0),
-                )
-            )
-        return _redirect_with_message("/", _join_ui_parts(parts))
+        return await process_staged(request, duplicate_action, quick_action, auto_print_after_process)
 
     @app.get("/process/reprocess-latest/confirm", response_class=HTMLResponse)
     def reprocess_latest_confirm_page(request: Request, msg: str = ""):
@@ -2200,9 +2176,7 @@ def create_app() -> FastAPI:
         shown = names[:40]
         more_count = max(0, total - len(shown))
         return _templates().TemplateResponse(
-            "reprocess_confirm.html",
-            {
-                "request": request,
+            request=request, name="reprocess_confirm.html", context={
                 "message": msg,
                 "preview": preview,
                 "preview_names": shown,
@@ -2216,11 +2190,14 @@ def create_app() -> FastAPI:
         if not result.get("ok"):
             return _redirect_with_message("/", str(result.get("error", _ui("Reprocess failed"))))
 
-        summary = result.get("report", {}).get("summary", {})
+        summary = batch_manager.latest_batch_snapshot().get("summary", {})
         parts = [
             _ui("Reprocessed previous batch. Restaged: {count} file(s).", count=result.get("restaged_files", 0)),
             _batch_counts_text(summary),
         ]
+        guard = _queue_guard_redirect(parts)
+        if guard is not None:
+            return guard
         if int(summary.get("matched", 0) or 0) > 0:
             combined = batch_manager.combine_latest_output_pdfs()
             if combined.get("ok"):
@@ -2231,9 +2208,7 @@ def create_app() -> FastAPI:
     def reprocess_select_page(request: Request, msg: str = ""):
         opts = _latest_reprocess_label_options()
         return _templates().TemplateResponse(
-            "reprocess_select.html",
-            {
-                "request": request,
+            request=request, name="reprocess_select.html", context={
                 "message": msg,
                 "batch_dir": opts.get("batch_dir", ""),
                 "rows": opts.get("labels", []),
@@ -2249,12 +2224,15 @@ def create_app() -> FastAPI:
         if not result.get("ok"):
             return _redirect_with_message("/reprocess-select", str(result.get("error", _ui("Reprocess failed"))))
 
-        summary = result.get("report", {}).get("summary", {})
+        summary = batch_manager.latest_batch_snapshot().get("summary", {})
         parts = [
             _ui("Reprocessed selected labels. Selected: {selected}.", selected=result.get("selected_labels", len(selected_order_ids))),
             _batch_counts_text(summary),
         ]
 
+        guard = _queue_guard_redirect(parts)
+        if guard is not None:
+            return guard
         combined = result.get("combined", {})
         if isinstance(combined, dict) and combined.get("ok"):
             combined_path = str(combined.get("path", "") or "")
@@ -2273,23 +2251,22 @@ def create_app() -> FastAPI:
 
     @app.post("/batch/open-combined-latest")
     def open_combined_latest(force_open: str | None = Form(None), reprocess_if_stale: str | None = Form(None)):
-        guard = _queue_guard_redirect("opening combined pdf")
+        guard = _queue_guard_redirect()
         if guard is not None:
             return guard
 
         stale = _settings_changed_since_latest_batch()
         if stale and not _parse_bool(force_open, False) and not _parse_bool(reprocess_if_stale, False):
-            return _redirect_with_message(
-                "/?stale_open=1",
-                _ui("Layout settings or items.csv changed since last batch. Reprocess before opening for accurate output."),
-                status_code=303,
-            )
+            return RedirectResponse("/?stale_open=1", status_code=303)
 
         if stale and _parse_bool(reprocess_if_stale, False):
             processed = batch_manager.reprocess_latest_batch()
             if not processed.get("ok"):
                 return _redirect_ui("/", "Reprocess failed: {error}", error=processed.get("error", _ui("Batch failed")))
-            summary = processed.get("report", {}).get("summary", {})
+            guard = _queue_guard_redirect()
+            if guard is not None:
+                return guard
+            summary = batch_manager.latest_batch_snapshot().get("summary", {})
             if int(summary.get("matched", 0) or 0) <= 0:
                 return _redirect_ui("/", "Reprocess completed but no matched labels were generated")
 
@@ -2302,7 +2279,7 @@ def create_app() -> FastAPI:
             path = result.get("path", "")
 
         if path:
-            return _redirect_with_message(f"/?open_pdf={quote_plus(str(path))}", _ui("Opened combined PDF: {path}", path=path))
+            return _redirect_with_message(f"/?open_pdf={quote_plus(str(path))}")
         return _redirect_ui("/", "No combined PDF available")
 
     @app.post("/open")
@@ -2334,6 +2311,8 @@ def create_app() -> FastAPI:
         ui_cfg["comic_mode"] = (next_font == "comic")
         cfg.setdefault("print_layout", {})["comic_mode"] = False
         settings.save(cfg)
+        if request.headers.get("x-requested-with", "").lower() == "xmlhttprequest":
+            return JSONResponse({"font": next_font})
         dest = request.headers.get("referer") or "/"
         state = "ON" if next_font == "comic" else "OFF"
         return _redirect_ui(dest, "Comic Mode {state}", state=state)
@@ -2346,6 +2325,8 @@ def create_app() -> FastAPI:
         next_mode = "light" if cur_mode == "dark" else "dark"
         ui_cfg["theme_mode"] = next_mode
         settings.save(cfg)
+        if request.headers.get("x-requested-with", "").lower() == "xmlhttprequest":
+            return JSONResponse({"theme": next_mode})
         dest = request.headers.get("referer") or "/"
         return _redirect_ui(dest, "Theme: {mode}", mode=("Dark" if next_mode == "dark" else "Light"))
 
@@ -2532,20 +2513,29 @@ def create_app() -> FastAPI:
                     preview_pdf.unlink()
                 except Exception:
                     pass
+
+    def render_items(request: Request, msg: str, page_mode: str):
+        rows = item_db.load_rows()
+        if page_mode == "review":
+            rows = [r for r in rows if str(r.get("needs_review", "0")).strip() == "1"]
+        rows = _rows_with_keys(rows)
+        hints = _load_label_hints()
+        hint_matches, merge_candidates = _build_items_assist(rows, hints)
+        return _templates().TemplateResponse(request=request, name="items.html", context={
+            "rows": rows, "message": msg, "page_mode": page_mode,
+            "label_hints": hints, "hint_matches": hint_matches, "merge_candidates": merge_candidates,
+            "staged_sync": _load_items_sync_stage() if page_mode == "items" else None,
+            "items_csv_path": str(settings.items_csv_path),
+            "auto_added_review_count": item_db.auto_added_review_count(rows),
+        })
+
     @app.get("/items", response_class=HTMLResponse)
     def items_page(request: Request, msg: str = ""):
-        rows = _rows_with_keys(item_db.load_rows())
-        staged_sync = _load_items_sync_stage()
-        label_hints = _load_label_hints()
-        hint_matches, merge_candidates = _build_items_assist(rows, label_hints)
-        return _templates().TemplateResponse("items.html", {"request": request, "rows": rows, "message": msg, "backups_count": _items_backup_count(), "page_mode": "items", "label_hints": label_hints, "hint_matches": hint_matches, "merge_candidates": merge_candidates, "staged_sync": staged_sync, "app_root_path": str(settings.base_dir), "items_csv_mtime_iso": _safe_items_mtime_iso(), "items_csv_path": str(settings.items_csv_path), "auto_added_review_count": _auto_added_review_count()})
+        return render_items(request, msg, "items")
 
     @app.get("/items/review", response_class=HTMLResponse)
     def items_review_page(request: Request, msg: str = ""):
-        rows = _rows_with_keys([r for r in item_db.load_rows() if str(r.get("needs_review", "0")).strip() == "1"])
-        label_hints = _load_label_hints()
-        hint_matches, merge_candidates = _build_items_assist(rows, label_hints)
-        return _templates().TemplateResponse("items.html", {"request": request, "rows": rows, "message": msg, "backups_count": _items_backup_count(), "page_mode": "review", "label_hints": label_hints, "hint_matches": hint_matches, "merge_candidates": merge_candidates, "app_root_path": str(settings.base_dir), "items_csv_mtime_iso": _safe_items_mtime_iso(), "items_csv_path": str(settings.items_csv_path), "auto_added_review_count": _auto_added_review_count()})
+        return render_items(request, msg, "review")
 
     @app.post("/items/save")
     async def items_save(request: Request):
@@ -2553,6 +2543,8 @@ def create_app() -> FastAPI:
         source_page = str(form.get("source_page", "items") or "items").strip().lower()
         target = "/items/review" if source_page == "review" else "/items"
         try:
+            if source_page == "review" and not any(k.startswith("row_") for k in form):
+                return _redirect_ui(target, "No items need review.")
             result = item_db.update_rows_from_form(dict(form))
             kept = int(result.get("kept", 0))
             deleted = int(result.get("deleted", 0))
@@ -2565,6 +2557,11 @@ def create_app() -> FastAPI:
                     parts.append(_ui("Merged {count} row(s)", count=merged))
                 if skipped_merges:
                     parts.append(_ui("Skipped {count} invalid merge selection(s)", count=skipped_merges))
+                if not remaining:
+                    guard = _queue_guard_redirect(parts)
+                    if guard is not None:
+                        return guard
+                    target = "/"
                 return _redirect_with_message(target, _join_ui_parts(parts, sep=". "))
             parts = [_ui("Saved {kept} row(s); deleted {deleted} row(s)", kept=kept, deleted=deleted)]
             if merged:
@@ -2717,27 +2714,16 @@ def create_app() -> FastAPI:
         if suffix not in (".csv", ".txt", ".tsv"):
             return _redirect_ui("/items", "Upload a CSV/TXT/TSV file to replace items.csv")
 
-        temp = settings.incoming_batch_folder / f"_items_replace_{filename}"
-        with temp.open("wb") as f:
-            shutil.copyfileobj(items_csv_file.file, f)
-
-        backup = item_db.create_backup_now()
         try:
-            shutil.copyfile(temp, settings.items_csv_path)
-            item_db.load_rows()
+            backup = item_db.replace_from_upload(items_csv_file.file)
             backup_name = backup.name if backup else _ui("no backup")
             msg = _ui("Replaced items.csv with {filename}. Previous file backed up as {backup_name}.", filename=filename, backup_name=backup_name)
         except PermissionError:
             msg = _ui("Could not replace items.csv. Please close items.csv in Excel and try again")
-        except OSError:
-            msg = _ui("Could not replace items.csv: {error}", error="OSError")
-        except Exception as exc:
+        except (ValueError, csv.Error):
+            msg = _ui("Invalid or empty item file. Choose an exported items.csv. Your data is unchanged.")
+        except OSError as exc:
             msg = _ui("Could not replace items.csv: {error}", error=type(exc).__name__)
-        finally:
-            try:
-                temp.unlink(missing_ok=True)
-            except Exception:
-                pass
         return _redirect_with_message("/items", msg)
 
     @app.post("/items/sync-stage")
@@ -2910,12 +2896,10 @@ def create_app() -> FastAPI:
             defaults["label_pdf"] = first_label
 
         return _templates().TemplateResponse(
-            "manual_entry.html",
-            {
-                "request": request,
+            request=request, name="manual_entry.html", context={
                 "message": msg,
                 "labels": label_options,
-                "unresolved_count": len(_unresolved()),
+                "unresolved_count": len(batch_manager._load_unresolved_queue(refresh_identity=False)),
                 "prefill": defaults,
             },
         )
@@ -3346,12 +3330,10 @@ def create_app() -> FastAPI:
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, msg: str = ""):
-        labels = [str(p) for p in _available_label_pdfs(extract_zip=True)]
+        labels = _available_label_pdfs(extract_zip=True)
         ui = _layout_ui_defaults()
         return _templates().TemplateResponse(
-            "settings.html",
-            {
-                "request": request,
+            request=request, name="settings.html", context={
                 "config": settings.config,
                 "message": msg,
                 "labels": labels,
@@ -3508,18 +3490,15 @@ def create_app() -> FastAPI:
         return _redirect_with_message(target, msg)
 
     @app.get("/resolve", response_class=HTMLResponse)
-    def resolve_page(request: Request, msg: str = ""):
-        rows = _unresolved_for_ui()
-        variation_rows = [r for r in rows if str(r.get("reason", "")) == "multi_variation_choice_required"]
-        other_rows = [r for r in rows if str(r.get("reason", "")) != "multi_variation_choice_required"]
-        return _templates().TemplateResponse("resolve_match.html", {"request": request, "rows": rows, "variation_rows": variation_rows, "other_rows": other_rows, "message": msg})
-
     @app.get("/unprocessed", response_class=HTMLResponse)
     def unprocessed_page(request: Request, msg: str = ""):
         rows = _unresolved_for_ui()
         variation_rows = [r for r in rows if str(r.get("reason", "")) == "multi_variation_choice_required"]
         other_rows = [r for r in rows if str(r.get("reason", "")) != "multi_variation_choice_required"]
-        return _templates().TemplateResponse("resolve_match.html", {"request": request, "rows": rows, "variation_rows": variation_rows, "other_rows": other_rows, "message": msg})
+        return _templates().TemplateResponse(request=request, name="resolve_match.html", context={
+            "rows": rows, "variation_rows": variation_rows, "other_rows": other_rows, "message": msg,
+            "needs_review_count": _needs_review_count(),
+        })
 
     @app.post("/resolve/variation-choice")
     async def resolve_variation_choice(label_pdf: str = Form(...), order_id: str = Form(...), variant_choice: str = Form(...)):
@@ -3558,15 +3537,11 @@ def create_app() -> FastAPI:
         remaining = int(result.get("remaining", 0))
         errors = result.get("errors", []) or []
         parts = [_ui("Generated {generated} variation output(s). Remaining variation queue: {remaining}", generated=generated, remaining=remaining)]
-        combined = result.get("combined", {})
-        if isinstance(combined, dict) and combined.get("ok"):
-            parts.append(_ui("Combined PDF ready ({count} files)", count=combined.get("count", 0)))
         if errors:
             parts.append(_ui("Errors: {count}", count=len(errors)))
         target = "/unprocessed"
         if generated > 0 and remaining == 0:
-            parts.append(_ui("All unprocessed labels are back in the latest batch. Open Combined PDF from the dashboard."))
-            target = "/"
+            return _after_resolution(parts)
         return _redirect_with_message(target, _join_ui_parts(parts, sep=". "))
 
     @app.post("/resolve/save-process-all-variations")
@@ -3599,15 +3574,11 @@ def create_app() -> FastAPI:
             _ui("Saved {saved} variation choice(s)", saved=saved),
             _ui("Generated {generated} variation output(s). Remaining variation queue: {remaining}", generated=generated, remaining=remaining),
         ]
-        combined = process_result.get("combined", {})
-        if isinstance(combined, dict) and combined.get("ok"):
-            parts.append(_ui("Combined PDF ready ({count} files)", count=combined.get("count", 0)))
         if errors:
             parts.append(_ui("Errors: {count}", count=len(errors)))
         target = "/unprocessed"
         if generated > 0 and remaining == 0:
-            parts.append(_ui("All unprocessed labels are back in the latest batch. Open Combined PDF from the dashboard."))
-            target = "/"
+            return _after_resolution(parts)
         return _redirect_with_message(target, _join_ui_parts(parts, sep=". "))
 
     @app.post("/resolve/remove")
@@ -3627,13 +3598,9 @@ def create_app() -> FastAPI:
         result = batch_manager.resolve_unmatched(label_pdf, order_id, variant_choice, merge_order_ids=merge_order_ids)
         if result.get("ok"):
             parts = [_ui("Resolved and output generated")]
-            combined = result.get("combined", {})
-            if isinstance(combined, dict) and combined.get("ok"):
-                parts.append(_ui("Combined PDF ready ({count} files)", count=combined.get("count", 0)))
             target = "/unprocessed"
             if int(result.get("remaining", 0) or 0) == 0:
-                parts.append(_ui("All unprocessed labels are back in the latest batch. Open Combined PDF from the dashboard."))
-                target = "/"
+                return _after_resolution(parts)
             return _redirect_with_message(target, _join_ui_parts(parts, sep=". "))
         return _redirect_with_message("/unprocessed", str(result.get("error", _ui("Resolve failed"))))
 

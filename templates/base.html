@@ -1,54 +1,78 @@
 <!doctype html>
-<html lang="{{ ui_language_mode|default('en') }}" style="color-scheme: {{ ui_theme_mode|default('dark') }}; background-color: {{ '#eef5f4' if ui_theme_mode|default('dark') == 'light' else '#06101f' }};">
+<html lang="{{ ui_language_mode|default('en') }}" style="color-scheme: {{ ui_theme_mode|default('dark') }}; background-color: {{ '#f6f7fa' if ui_theme_mode|default('dark') == 'light' else '#10131b' }};">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="{{ ui_theme_mode|default('dark') }}">
   <title>{{ tr("Label Enricher") }}</title>
   <link rel="icon" type="image/svg+xml" href="/static/app_icon_source.svg?v=7">
   <link rel="icon" type="image/x-icon" href="/static/app_icon.ico?v=7">
   <link rel="icon" type="image/png" sizes="256x256" href="/static/app_icon_256.png?v=7">
   <link rel="apple-touch-icon" href="/static/app_icon_256.png?v=7">
-  <link rel="stylesheet" href="/static/style.css?v=20260310dark9">
+  <link rel="stylesheet" href="/static/style.css?v=20261215">
 </head>
 <body class="theme-{{ ui_theme_mode|default('dark') }} ui-font-{{ ui_font_mode|default('default') }} {% if comic_mode %}comic-mode{% endif %}">
-  <header id="appHeader">
-    <div class="app-brand">
-      <img class="app-brand-icon" src="/static/app_icon_source.svg?v=7" alt="">
-      <h1>{{ tr("Label Enricher") }}</h1>
+  {% from "icons.html" import icon %}
+  {% set path = request.url.path if request is defined else '/' %}
+  <aside class="sidebar">
+    <header id="appHeader">
+      <a class="app-brand" href="/">
+        <svg width="35" height="35" aria-hidden="true" viewBox="0 0 36 36" fill="none">
+          <rect width="36" height="36" rx="10" fill="#365eec"/>
+          <g transform="rotate(-11 18 18)">
+            <path d="M7 10q0-2 2-2h14l6 6v12q0 2-2 2H9q-2 0-2-2Z" fill="white"/>
+            <path d="M11 13h8m-8 5v6m6-6v6m4-6v6m4-6v6" stroke="#365eec" stroke-width="1.5"/>
+            <path d="M14 18v6m9-6v6" stroke="#365eec" stroke-width="2"/>
+          </g>
+        </svg>
+        {{ tr("Label Enricher") }}
+      </a>
+    </header>
+    <nav class="nav-links">
+      <div class="nav-caption">{{ tr("Workspace") }}</div>
+      {% for url, label, glyph in [
+        ('/', 'Dashboard', 'grid'), ('/batch-table', 'Batch Table', 'table'),
+        ('/items', 'Item Database', 'box'), ('/manual-entry', 'Manual Entry', 'edit'),
+        ('/settings', 'Layout & Settings', 'sliders')
+      ] %}
+        <a href="{{ url }}" {% if path == url or (url != '/' and path.startswith(url ~ '/')) %}aria-current="page"{% endif %}>{{ icon(glyph) }}{{ tr(label) }}</a>
+      {% endfor %}
+    </nav>
+    <div class="nav-folders">
+      <div class="nav-caption">{{ tr("Folders") }}</div>
+      {% for target, label, title in [('incoming','Incoming','Open Incoming Folder'), ('processed','Processed','Open Processed Folder')] %}
+      <form action="/open" method="post">
+        <input type="hidden" name="target" value="{{ target }}">
+        <button type="submit" title="{{ tr(title) }}" aria-label="{{ tr(title) }}">{{ icon('folder') }}{{ tr(label) }}{{ icon('external', 14) }}</button>
+      </form>
+      {% endfor %}
     </div>
-    <div id="timeGreeting" class="time-greeting" aria-live="polite"></div>
-    <div class="nav-row">
-      <nav class="nav-links">
-        <a href="/">{{ tr("Dashboard") }}</a>
-        <a href="/items">{{ tr("Item Database") }}</a>
-        <a href="/settings">{{ tr("Layout & Settings") }}</a>
-        <a href="/batch-table">{{ tr("Batch Table") }}</a>
-        <a href="/manual-entry">{{ tr("Manual Entry") }}</a>
-      </nav>
-      <div class="nav-right">
-        <form class="nav-theme" action="/theme/mode-toggle" method="post">
-          <button class="btn btn-md btn-outline" type="submit">{% if ui_theme_mode|default('dark') == 'dark' %}{{ tr("Dark: ON") }}{% else %}{{ tr("Dark: OFF") }}{% endif %}</button>
-        </form>
-        <form class="nav-comic" action="/theme/comic-toggle" method="post">
-          <button class="btn btn-md btn-secondary" type="submit">{% if comic_mode %}{{ tr("Comic: ON") }}{% else %}{{ tr("Comic: OFF") }}{% endif %}</button>
-        </form>
-        <form class="nav-close" action="/app/close" method="post">
-          <button id="closeAppBtn" class="btn btn-md btn-attn" type="button">{{ tr("Close App") }}</button>
-        </form>
-      </div>
+    <div class="nav-right">
+      {% for action, glyph, label, state in [('mode','moon','Dark mode',ui_theme_mode|default('dark') == 'dark'), ('comic','comic','Comic mode',comic_mode|default(false))] %}
+      <form class="nav-{{ action }}" action="/theme/{{ action }}-toggle" method="post">
+        <button title="{{ tr(label) }}" type="submit" aria-pressed="{{ 'true' if state else 'false' }}">{{ icon(glyph) }}<span>{{ tr(label) }}</span><i class="switch"></i></button>
+      </form>
+      {% endfor %}
+      <form class="nav-close" action="/app/close" method="post">
+        <button id="closeAppBtn" title="{{ tr('Close App') }}" type="button">{{ icon('power') }}<span>{{ tr("Close App") }}</span></button>
+      </form>
     </div>
-  </header>
-  {% if message %}<div class="msg">{{ tr(message) }}</div>{% endif %}
+  </aside>
   <main>
+    <div class="page-head">
+      <h1>{% block title %}{{ tr("Label Enricher") }}{% endblock %}</h1>
+      <a class="greeting" href="/">{{ icon('sun', 17) }}<span id="timeGreeting"></span></a>
+    </div>
+    {% if message %}<div class="msg" role="status">{{ icon('alert') }}<span>{{ tr(message) }}</span></div>{% endif %}
     {% block content %}{% endblock %}
   </main>
   <div id="appConfirm" class="app-confirm" hidden>
-    <div class="app-confirm-backdrop"></div>
-    <div class="app-confirm-dialog card" role="dialog" aria-modal="true" aria-labelledby="appConfirmTitle">
+    <div class="app-confirm-dialog card" role="dialog" aria-modal="true" aria-labelledby="appConfirmTitle" aria-describedby="appConfirmMsg">
       <h3 id="appConfirmTitle">{{ tr("Confirm Action") }}</h3>
       <p id="appConfirmMsg"></p>
       <div class="app-confirm-actions">
         <button id="appConfirmCancel" class="btn btn-secondary" type="button">{{ tr("Cancel") }}</button>
+        <button id="appConfirmDelete" class="btn btn-danger" type="button" hidden>{{ tr("Delete auto-added rows") }}</button>
         <button id="appConfirmOk" class="btn btn-primary" type="button">{{ tr("Confirm") }}</button>
       </div>
     </div>
@@ -96,28 +120,111 @@
       const modal = document.getElementById('appConfirm');
       const msgEl = document.getElementById('appConfirmMsg');
       const okBtn = document.getElementById('appConfirmOk');
+      const deleteBtn = document.getElementById('appConfirmDelete');
+      const confirmText = okBtn.textContent;
       const cancelBtn = document.getElementById('appConfirmCancel');
       const defaultMsg = {{ tr("Are you sure?")|tojson }};
       const okMsg = {{ tr("OK")|tojson }};
       if (!modal || !msgEl || !okBtn || !cancelBtn) return;
 
-      window.showAppConfirm = function (message) {
+      window.showAppConfirm = function (message, allowDelete = false, alertOnly = false) {
         return new Promise((resolve) => {
           msgEl.textContent = message || defaultMsg;
+          deleteBtn.hidden = !allowDelete;
+          cancelBtn.hidden = alertOnly;
+          okBtn.textContent = allowDelete ? {{ tr('Clear flags only')|tojson }} : alertOnly ? okMsg : confirmText;
+          const origin = document.activeElement;
           modal.hidden = false;
+          document.querySelector('main').inert = true;
+          document.querySelector('.sidebar').inert = true;
+          (alertOnly ? okBtn : cancelBtn).focus();
           const cleanup = () => {
-            okBtn.onclick = null;
+            okBtn.onclick = deleteBtn.onclick = null;
             cancelBtn.onclick = null;
             modal.hidden = true;
+            document.querySelector('main').inert = false;
+            document.querySelector('.sidebar').inert = false;
+            origin?.focus({ preventScroll: true });
           };
+          deleteBtn.onclick = () => { cleanup(); resolve('delete_auto_added'); };
           okBtn.onclick = () => { cleanup(); resolve(true); };
           cancelBtn.onclick = () => { cleanup(); resolve(false); };
         });
       };
 
+      modal.addEventListener('keydown', event => {
+        if (event.key === 'Escape') cancelBtn.click();
+      });
+      {% if auto_added_review_count is defined %}
+      document.querySelectorAll('form[action="/items/clear-needs-review"]').forEach(form => {
+        form.addEventListener('submit', async event => {
+          event.preventDefault();
+          const count = {{ auto_added_review_count|int }};
+          const message = count
+            ? {{ tr("Clear review flags for all items? You can also delete {count} auto-added rows from items.csv.", count=auto_added_review_count)|tojson }}
+            : {{ tr("Clear items needing review flags?")|tojson }};
+          const mode = await showAppConfirm(message, count > 0);
+          if (!mode) return;
+          if (mode === 'delete_auto_added' && !await showAppConfirm({{ tr("Delete {count} auto-added rows and clear all review flags?", count=auto_added_review_count)|tojson }})) return;
+          form.elements.mode.value = mode === 'delete_auto_added' ? mode : 'clear_flags';
+          form.submit();
+        });
+      });
+      {% endif %}
+
       window.showAppAlert = function (message) {
-        return window.showAppConfirm(message || okMsg).then(() => true);
+        return window.showAppConfirm(message || okMsg, false, true).then(() => true);
       };
+
+      document.querySelectorAll('.nav-folders form, .nav-mode, .nav-comic').forEach(form => {
+        form.addEventListener('submit', async event => {
+          event.preventDefault();
+          const button = form.querySelector('button');
+          button.disabled = true;
+          try {
+            const response = await fetch(form.action, {
+              method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new FormData(form)
+            });
+            if (!response.ok) throw new Error();
+            const { theme, font } = await response.json();
+            if (theme) {
+              document.documentElement.style.colorScheme = theme;
+              document.documentElement.style.backgroundColor = theme === 'dark' ? '#10131b' : '#f6f7fa';
+              document.body.classList.toggle('theme-dark', theme === 'dark');
+              document.body.classList.toggle('theme-light', theme === 'light');
+              button.setAttribute('aria-pressed', String(theme === 'dark'));
+              const select = document.getElementById('ui_theme_mode');
+              if (select) select.value = theme;
+            }
+            if (font) {
+              document.body.classList.remove('ui-font-default', 'ui-font-wingdings', 'ui-font-comic');
+              document.body.classList.add('ui-font-' + font);
+              document.body.classList.toggle('comic-mode', font === 'comic');
+              button.setAttribute('aria-pressed', String(font === 'comic'));
+              const select = document.getElementById('ui_font_mode');
+              if (select) select.value = font;
+            }
+          } catch {
+            await showAppAlert(form.action.endsWith('/open') ? {{ tr("Could not open folder from app")|tojson }} : {{ tr("Could not save settings")|tojson }});
+          } finally {
+            button.disabled = false;
+          }
+        });
+      });
+
+      // Preserve the clicked button's name and value in the submitted form.
+      document.addEventListener('submit', event => {
+        if (event.defaultPrevented || !event.submitter || event.target.method !== 'post') return;
+        if (event.target.getAttribute('aria-busy') === 'true') {
+          event.preventDefault();
+          return;
+        }
+        event.target.setAttribute('aria-busy', 'true');
+        event.submitter.setAttribute('aria-busy', 'true');
+      });
+      window.addEventListener('pageshow', () => {
+        document.querySelectorAll('[aria-busy]').forEach(el => el.removeAttribute('aria-busy'));
+      });
 
       const closeBtn = document.getElementById('closeAppBtn');
       const closeForm = closeBtn ? closeBtn.closest('form.nav-close') : null;
@@ -146,7 +253,7 @@
           try {
             if (document.visibilityState === 'visible') {
               document.title = 'Label Enricher';
-              document.body.innerHTML = '<main style="font: 16px/1.4 Segoe UI, Arial, sans-serif; padding: 32px; color: #203126;"><h2 style="margin:0 0 8px;">Peace out girl scout</h2><p style="margin:0;">The app is closed. If this tab did not auto-close, you can close it now.</p></main>';
+              document.body.innerHTML = '<main style="padding:32px;margin:auto"><h2 style="margin:0 0 8px;">Peace out girl scout</h2><p style="margin:0;">The app is closed. If this tab did not auto-close, you can close it now.</p></main>';
             }
           } catch (err) {}
         }, 450);
@@ -173,7 +280,7 @@
         try {
           ok = await window.showAppConfirm(message);
         } catch (err) {
-          ok = true;
+          ok = false;
         }
         if (!ok) return;
         form.submit();
@@ -182,10 +289,3 @@
   </script>
 </body>
 </html>
-
-
-
-
-
-
-

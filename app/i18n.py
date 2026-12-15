@@ -1424,6 +1424,309 @@ ZH_TW_TRANSLATIONS: dict[str, str] = {
 }
 
 
+# Shared workspace copy, in Korean, Simplified Chinese and Traditional Chinese.
+_WORKSPACE_TEXT = {
+    "Match labels before opening the PDF.": ("PDF를 열기 전에 라벨을 연결하세요.", "请先匹配标签，再打开 PDF。", "請先配對標籤，再開啟 PDF。"),
+    "Review items before opening the PDF.": ("PDF를 열기 전에 상품을 검토하세요.", "请先核对商品，再打开 PDF。", "請先核對商品，再開啟 PDF。"),
+    "Both queues are clear. Open the combined PDF.": ("검토가 끝났습니다. 통합 PDF를 여세요.", "两个队列均已清空。请打开合并 PDF。", "兩個佇列皆已清空。請開啟合併 PDF。"),
+    "Duplicates skipped": ("건너뛴 중복", "跳过重复项", "略過重複項目"),
+    "Orders with the same tracking number will be combined.": (
+        "운송장 번호가 같은 주문을 합칩니다.",
+        "运单号相同的订单将合并。",
+        "追蹤號碼相同的訂單將合併。",
+    ),
+    "Workspace": (
+        "작업 공간",
+        "工作区",
+        "工作區",
+    ),
+    "Folders": (
+        "폴더",
+        "文件夹",
+        "資料夾",
+    ),
+    "Incoming": (
+        "입력 폴더",
+        "待处理",
+        "待處理",
+    ),
+    "Processed": (
+        "처리 완료",
+        "已处理",
+        "已處理",
+    ),
+    "Dark mode": (
+        "다크 모드",
+        "深色模式",
+        "深色模式",
+    ),
+    "Comic mode": (
+        "코믹 모드",
+        "漫画字体",
+        "漫畫字體",
+    ),
+    "Could not save settings": (
+        "설정을 저장할 수 없습니다.",
+        "无法保存设置",
+        "無法儲存設定",
+    ),
+    "Could not open folder from app": (
+        "폴더를 열 수 없습니다.",
+        "无法打开文件夹",
+        "無法開啟資料夾",
+    ),
+    "New batch": (
+        "새 배치",
+        "新批次",
+        "新批次",
+    ),
+    "Review queues": (
+        "검토 대기열",
+        "待核对队列",
+        "待核對佇列",
+    ),
+    "Match labels to orders": (
+        "라벨과 주문 연결",
+        "将标签与订单匹配",
+        "將標籤與訂單配對",
+    ),
+    "Check new or incomplete items": (
+        "신규 또는 정보가 부족한 상품 확인",
+        "核对新增或信息不全的商品",
+        "核對新增或資訊不全的商品",
+    ),
+    "Drop files here or": (
+        "여기에 파일을 끌어 놓거나",
+        "拖放文件到此处或",
+        "拖放檔案至此或",
+    ),
+    "choose files": (
+        "파일 선택",
+        "选择文件",
+        "選擇檔案",
+    ),
+    "Upload, process & open PDF": (
+        "업로드, 처리 및 PDF 열기",
+        "上传、处理并打开 PDF",
+        "上傳、處理並開啟 PDF",
+    ),
+    "Upload, process & print": (
+        "업로드, 처리 및 인쇄",
+        "上传、处理并打印",
+        "上傳、處理並列印",
+    ),
+    "Upload only": (
+        "업로드만",
+        "仅上传",
+        "僅上傳",
+    ),
+    "Requires Adobe Acrobat": (
+        "Adobe Acrobat 필요",
+        "需要 Adobe Acrobat",
+        "需要 Adobe Acrobat",
+    ),
+    "File details": (
+        "파일 정보",
+        "文件详情",
+        "檔案詳細資訊",
+    ),
+    "File paths": (
+        "파일 경로",
+        "文件路径",
+        "檔案路徑",
+    ),
+    "Matched": (
+        "연결 완료",
+        "已匹配",
+        "已配對",
+    ),
+    "Unprocessed": (
+        "미처리",
+        "未处理",
+        "未處理",
+    ),
+    "Errors": (
+        "오류",
+        "错误",
+        "錯誤",
+    ),
+    "Reprocess all": (
+        "전체 재처리",
+        "全部重新处理",
+        "全部重新處理",
+    ),
+    "Reprocess selected": (
+        "선택 재처리",
+        "重新处理所选项",
+        "重新處理所選項目",
+    ),
+    "Remove": (
+        "제거",
+        "移除",
+        "移除",
+    ),
+    "Selected": (
+        "선택됨",
+        "已选择",
+        "已選取",
+    ),
+    "Clear flags only": (
+        "표시만 지우기",
+        "仅清除标记",
+        "僅清除標記",
+    ),
+    "Clear review flags for all items? You can also delete {count} auto-added rows from items.csv.": (
+        "모든 검토 표시를 지우시겠습니까? items.csv에서 자동 추가된 {count}개 행도 삭제할 수 있습니다.",
+        "清除所有待核对标记？也可从 items.csv 删除自动添加的 {count} 行。",
+        "清除所有待核對標記？也可從 items.csv 刪除自動新增的 {count} 列。",
+    ),
+    "Delete auto-added rows": (
+        "자동 추가 행 삭제",
+        "删除自动添加的行",
+        "刪除自動新增的列",
+    ),
+    "Delete {count} auto-added rows and clear all review flags?": (
+        "자동 추가된 {count}개 행을 삭제하고 모든 검토 표시를 지우시겠습니까?",
+        "删除自动添加的 {count} 行并清除全部待核对标记？",
+        "刪除自動新增的 {count} 列並清除全部待核對標記？",
+    ),
+    "Choose or drop items.csv": (
+        "items.csv 선택 또는 끌어 놓기",
+        "选择或拖放 items.csv",
+        "選擇或拖放 items.csv",
+    ),
+    "Save a copy…": (
+        "사본 저장…",
+        "保存副本…",
+        "儲存副本…",
+    ),
+    "Copy saved": (
+        "사본 저장 완료",
+        "副本已保存",
+        "副本已儲存",
+    ),
+    "Could not save a copy. Try Download items.csv.": (
+        "사본을 저장하지 못했습니다. items.csv 다운로드를 이용하세요.",
+        "无法保存副本。请尝试下载 items.csv。",
+        "無法儲存副本。請嘗試下載 items.csv。",
+    ),
+    "Discard unsaved edits and replace items.csv?": (
+        "저장하지 않은 변경 사항을 버리고 items.csv를 교체하시겠습니까?",
+        "放弃未保存的修改并替换 items.csv？",
+        "放棄未儲存的變更並取代 items.csv？",
+    ),
+    "Invalid or empty item file. Choose an exported items.csv. Your data is unchanged.": (
+        "파일이 비었거나 잘못되었습니다. 내보낸 items.csv를 선택하세요. 기존 데이터는 그대로입니다.",
+        "文件为空或无效。请选择导出的 items.csv。原数据未变。",
+        "檔案空白或無效。請選擇匯出的 items.csv。原始資料未變更。",
+    ),
+    "Drive link": (
+        "드라이브 링크",
+        "云端硬盘链接",
+        "雲端硬碟連結",
+    ),
+    "Drive link, imports & backups": (
+        "드라이브 링크, 가져오기 및 백업",
+        "云端硬盘链接、导入和备份",
+        "雲端硬碟連結、匯入與備份",
+    ),
+    "Save a copy in Drive. On the other PC, choose that file and replace items.csv.": (
+        "드라이브에 사본을 저장하세요. 다른 PC에서 이 파일을 선택해 items.csv를 교체하세요.",
+        "将副本保存到云端硬盘。在另一台电脑上选择该文件并替换 items.csv。",
+        "將副本儲存至雲端硬碟。在另一台電腦上選取該檔案並取代 items.csv。",
+    ),
+    "Save your edits before copying items.csv.": (
+        "items.csv를 복사하기 전에 변경 사항을 저장하세요.",
+        "请先保存修改，再复制 items.csv。",
+        "請先儲存變更，再複製 items.csv。",
+    ),
+    "Review additions and changes before applying them.": (
+        "추가 및 변경 내용을 확인한 후 적용하세요.",
+        "请先核对新增和修改的内容，再应用。",
+        "請先核對新增與變更的內容，再套用。",
+    ),
+    "Label and location hints": (
+        "라벨 및 위치 제안",
+        "标签和位置建议",
+        "標籤與位置建議",
+    ),
+    "Match a label and location by eBay item number or Amazon ASIN. Product links also work.": (
+        "eBay 상품 번호 또는 Amazon ASIN으로 라벨과 위치를 찾습니다. 상품 링크도 사용할 수 있습니다.",
+        "按 eBay 商品编号或 Amazon ASIN 匹配标签和位置。也可使用商品链接。",
+        "依 eBay 商品編號或 Amazon ASIN 配對標籤和位置。也可使用商品連結。",
+    ),
+    "Uses the suggested label and fills blank locations and IDs.": (
+        "제안한 라벨을 적용하고 비어 있는 위치와 ID를 채웁니다.",
+        "使用建议的标签，补全空白位置和 ID。",
+        "使用建議的標籤，補齊空白位置和 ID。",
+    ),
+    "Choose a row to merge on save.": (
+        "저장 시 병합할 행을 선택하세요.",
+        "选择保存时要合并的行。",
+        "選擇儲存時要合併的列。",
+    ),
+    "Merges on save.": (
+        "저장 시 병합됩니다.",
+        "保存时合并。",
+        "儲存時合併。",
+    ),
+    "Click a heading to sort. Drag to reorder or resize.": (
+        "열 제목을 클릭하여 정렬하고 끌어서 순서나 너비를 변경하세요.",
+        "点击列标题排序。拖动可调整顺序或宽度。",
+        "點選欄標題排序。拖曳可調整順序或寬度。",
+    ),
+    "Save Changes approves visible items. Filtered-out items stay in review.": (
+        "변경 사항을 저장하면 표시된 상품만 승인됩니다. 숨겨진 상품은 검토 대기 상태로 남습니다.",
+        "保存更改仅核准当前显示的商品。被筛除的商品仍待核对。",
+        "儲存變更僅核准目前顯示的商品。篩除的商品仍待核對。",
+    ),
+    "No items need review.": (
+        "검토할 상품이 없습니다.",
+        "没有待核对商品。",
+        "沒有待核對商品。",
+    ),
+    "Manual staging": (
+        "수동 처리 대기",
+        "手动暂存",
+        "手動暫存",
+    ),
+    "Match labels first, then check items before opening the combined PDF.": (
+        "라벨을 연결하고 상품을 확인한 후 통합 PDF를 여세요.",
+        "先匹配标签，再核对商品，最后打开合并 PDF。",
+        "先配對標籤，再核對商品，最後開啟合併 PDF。",
+    ),
+    "Jump to section…": (
+        "섹션으로 이동…",
+        "跳转到…",
+        "跳至區段…",
+    ),
+    "Both margins, then overflow": (
+        "양쪽 여백 후 넘침 처리",
+        "先用两侧边距，再处理溢出",
+        "先用兩側邊界，再處理溢出",
+    ),
+    "One margin, then blank half/page": (
+        "한쪽 여백 후 빈 절반/페이지",
+        "单侧边距后用空白半页或整页",
+        "單側邊界後用空白半頁或整頁",
+    ),
+    "Front and blank half/page": (
+        "앞면과 빈 절반/페이지",
+        "正面和空白半页或整页",
+        "正面和空白半頁或整頁",
+    ),
+    "Half-sheet overflow uses left, right, top and bottom in order, then the blank half or next page. Top + Bottom skips the sides.": (
+        "반 페이지는 왼쪽, 오른쪽, 위, 아래, 빈 절반 또는 다음 페이지 순으로 사용합니다. 위 + 아래는 양옆을 건너뜁니다.",
+        "半页依次使用左、右、上、下边距，再用空白半页或下一页。上下模式跳过左右两侧。",
+        "半頁依序使用左、右、上、下邊界，再用空白半頁或下一頁。上下模式跳過左右兩側。",
+    ),
+}
+for _source, (_ko, _cn, _tw) in _WORKSPACE_TEXT.items():
+    KO_TRANSLATIONS[_source] = _ko
+    ZH_CN_TRANSLATIONS[_source] = _cn
+    ZH_TW_TRANSLATIONS[_source] = _tw
+
+
 UI_TRANSLATIONS: dict[str, dict[str, str]] = {
     "ko": KO_TRANSLATIONS,
     "zh_cn": ZH_CN_TRANSLATIONS,

@@ -1,35 +1,39 @@
 {% extends "base.html" %}
+{% block title %}{{ tr("Unprocessed Label Queue") }}{% endblock %}
 {% block content %}
-<section class="card">
-  <h2>{{ tr("Unprocessed Label Queue") }}</h2>
-  <p style="margin:4px 0 6px;color:#4e6355;font-size:13px;">
-    {{ tr("Variation-choice items are shown separately from regular match issues.") }}
-  </p>
-  <p style="margin:0 0 10px;color:#4e6355;font-size:13px;">
-    {{ tr("Resolved outputs go straight back into the latest batch. Once this queue reaches 0, head back to the dashboard and click Open Combined PDF.") }}
-  </p>
-
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+<section class="card queue-table">
+  {% if rows %}
+  <p class="muted">{{ tr("Match labels first, then check items before opening the combined PDF.") }}</p>
+  {% else %}
+  <div class="empty">{{ icon('check') }}{{ tr("No unresolved labels") }}</div>
+  {% endif %}
+  <div class="actions">
+    {% if variation_rows %}
     <form id="variationSaveAllForm" action="/resolve/save-process-all-variations" method="post">
       <div id="variationHiddenInputs"></div>
       <button class="btn btn-md btn-primary" type="submit">{{ tr("Save and Process All Variation Choices") }}</button>
     </form>
+    {% endif %}
+    {% if rows %}
     <form action="/resolve/clear" method="post" data-confirm="{{ tr('Clear all unresolved queue items?') }}">
-      <button class="btn btn-md btn-secondary" type="submit">{{ tr("Clear Queue") }}</button>
+      <button class="btn btn-md btn-soft-danger" type="submit">{{ tr("Clear Queue") }}</button>
     </form>
+    {% elif needs_review_count %}
+    <a class="btn btn-primary" href="/items/review">{{ tr("Items Needing Review") }} ({{ needs_review_count }}){{ icon('arrow',16) }}</a>
+    {% else %}<a class="btn" href="/">{{ tr("Back to Dashboard") }}</a>{% endif %}
   </div>
 
   {% if variation_rows and variation_rows|length > 0 %}
   <h3 style="margin:8px 0;">{{ tr("Variation Choice Queue ({count})", count=variation_rows|length) }}</h3>
-  <table>
+  <div class="table-scroll"><table>
     <thead><tr><th>{{ tr("Label") }}</th><th>{{ tr("Choice Needed") }}</th><th>{{ tr("Action") }}</th></tr></thead>
     <tbody>
       {% for row in variation_rows %}
       <tr>
-        <td><strong>{{ row.label_identity or row.recipient_name or row.tracking_number or row.label_pdf }}</strong><br><small>{{ row.label_pdf }}</small></td>
+        <td><strong>{{ row.label_identity or row.recipient_name or row.tracking_number or row.label_pdf }}</strong><details><summary>{{ row.filename }}{{ icon('down',14) }}</summary><small>{{ row.label_pdf }}</small></details></td>
         <td>
           <div><strong>{{ tr("Options:") }}</strong> {{ (row.variation_options or [])|join(' | ') }}</div>
-          {% if row.selected_variation %}<div style="color:#2f6b45;"><strong>{{ tr("Saved:") }}</strong> {{ row.selected_variation }}</div>{% endif %}
+          {% if row.selected_variation %}<div style=""><strong>{{ tr("Saved:") }}</strong> {{ row.selected_variation }}</div>{% endif %}
         </td>
         <td>
           <div class="variation-row" data-label-pdf="{{ row.label_pdf }}" data-initial-order="{{ row.selected_order_id or ((row.candidates or [])[0].get('order_id', '') if (row.candidates or []) else '') }}" data-initial-choice="{{ row.selected_variation or '' }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -45,8 +49,8 @@
               <option value="{{ opt }}" {% if row.selected_variation == opt %}selected{% endif %}>{{ opt }}</option>
               {% endfor %}
             </select>
-            <span class="variation-confirmed" style="{% if not row.selected_variation %}display:none;{% endif %}color:#2f6b45;font-weight:700;">{{ tr("Saved") }}</span>
-            <button class="btn btn-sm variation-undo" type="button" style="{% if not row.selected_variation %}display:none;{% endif %}background:#c63a3a;color:#fff;border:1px solid #a52828;">X</button>
+            <span class="variation-confirmed" style="{% if not row.selected_variation %}display:none;{% endif %}font-weight:700;">{{ tr("Selected") }}</span>
+            <button class="btn btn-sm variation-undo" type="button" style="{% if not row.selected_variation %}display:none;{% endif %}">{{ tr("Undo") }}</button>
           </div>
           <form action="/resolve/remove" method="post" data-confirm="{{ tr('Remove this queue item?') }}" style="margin-top:6px;">
             <input type="hidden" name="label_pdf" value="{{ row.label_pdf }}">
@@ -56,17 +60,18 @@
       </tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% endif %}
 
+  {% if other_rows %}
   <h3 style="margin:12px 0 8px;">{{ tr("Match/Error Queue ({count})", count=(other_rows|length if other_rows is defined else rows|length)) }}</h3>
-  <table>
+  <div class="table-scroll"><table>
     <thead><tr><th>{{ tr("Label") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Candidates (Most likely first)") }}</th><th>{{ tr("Action") }}</th></tr></thead>
     <tbody>
       {% for row in (other_rows if other_rows is defined else rows) %}
       <tr>
-        <td><strong>{{ row.label_identity or row.recipient_name or row.tracking_number or row.label_pdf }}</strong><br><small>{{ row.label_pdf }}</small></td>
-        <td><strong>{{ tr(row.reason_human or row.reason) }}</strong><br><small>{{ row.reason }}</small></td>
+        <td><strong>{{ row.label_identity or row.recipient_name or row.tracking_number or row.label_pdf }}</strong><details><summary>{{ row.filename }}{{ icon('down',14) }}</summary><small>{{ row.label_pdf }}</small></details></td>
+        <td><strong title="{{ row.reason }}">{{ tr(row.reason_human or row.reason) }}</strong></td>
         <td>
           <ul>
           {% for c in (row.candidates or []) %}
@@ -88,6 +93,9 @@
         </td>
         <td>
           {% if (row.display_candidates or row.candidates) and (row.display_candidates or row.candidates)|length > 0 %}
+          {% if row.resolution_mode == 'combined_tracking' and (row.display_candidates[0].order or {}).get("platform") == "ebay" %}
+          <p class="warning">{{ tr("Orders with the same tracking number will be combined.") }}</p>
+          {% endif %}
           <form action="/resolve/assign" method="post" style="margin-bottom:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <input type="hidden" name="label_pdf" value="{{ row.label_pdf }}">
             <select name="order_id" required>
@@ -104,11 +112,10 @@
           </form>
         </td>
       </tr>
-      {% else %}
-      <tr><td colspan="4">{{ tr("No unresolved labels") }}</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
+  {% endif %}
 </section>
 
 <script>
@@ -124,11 +131,13 @@
     if (!choice) return;
     const wrap = document.createElement('div');
     wrap.setAttribute('data-label-pdf', labelPdf);
-    wrap.innerHTML = `
-      <input type="hidden" name="label_pdf" value="${labelPdf}">
-      <input type="hidden" name="order_id" value="${orderId}">
-      <input type="hidden" name="variant_choice" value="${choice}">
-    `;
+    for (const [name, value] of [['label_pdf', labelPdf], ['order_id', orderId], ['variant_choice', choice]]) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      wrap.append(input);
+    }
     hidden.appendChild(wrap);
   }
 

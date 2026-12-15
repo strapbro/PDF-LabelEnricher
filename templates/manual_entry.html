@@ -1,34 +1,32 @@
 {% extends "base.html" %}
+{% block title %}{{ tr("Manual Entry") }}{% endblock %}
 {% block content %}
-<section class="card">
-  <h2>{{ tr("Manual Entry (Unified Batch Mode)") }}</h2>
-  <p class="manual-intro">{{ tr("Use this when you want to process labels manually without full CSV/TXT matching. If one label is staged, this behaves like single-label mode automatically.") }}</p>
-  <p class="manual-intro">{{ tr("Rules:") }} <strong>{{ tr("Qty required") }}</strong>, <strong>{{ tr("internal label OR item key (eBay item # / Amazon SKU / ASIN) required") }}</strong>.</p>
-  <p class="manual-intro">{{ tr("Unprocessed queue count:") }} <strong>{{ unresolved_count }}</strong></p>
-</section>
-
-<section class="card">
-  <h3>{{ tr("1) Manual Staging Files") }}</h3>
+<section class="card manual-staging">
+  <div class="section-head">
+    <h2>{{ tr("Manual staging") }}</h2>
+    <a href="/unprocessed">{{ tr("Unprocessed Queue") }} <span class="count">{{ unresolved_count }}</span></a>
+  </div>
+  <div class="manual-upload">
   <form id="manualUploadForm" action="/manual-entry/upload" method="post" enctype="multipart/form-data">
-    <input id="manualFileInput" type="file" name="files" multiple required style="display:none;">
+    <input id="manualFileInput" type="file" name="files" multiple required class="file-input" tabindex="-1" aria-label="{{ tr('Choose Files') }}">
     <div id="manualDropZone" class="drop-zone" role="button" tabindex="0" aria-label="{{ tr('Drop files or click to choose files') }}">
-      <div class="drop-title">{{ tr("Drag & drop .zip/.pdf/.csv/.txt here") }}</div>
-      <div class="drop-sub">{{ tr("or click anywhere in this box to choose files") }}</div>
-      <div class="drop-choose">{{ tr("Choose Files") }}</div>
+      {{ icon('upload',22) }}
+      <div class="drop-title">{{ tr("Drop files here or") }} <span>{{ tr("choose files") }}</span></div>
+      <div class="drop-sub">ZIP, PDF, CSV, TXT</div>
     </div>
     <div id="manualPendingCount" class="pending-count">{{ tr("Pending selection: {count} file(s)", count=0) }}</div>
     <div id="manualPendingFileList" class="pending-file-list"></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <div class="manual-upload-submit">
       <button class="btn btn-md btn-success" type="submit">{{ tr("Upload to Manual Staging") }}</button>
     </div>
   </form>
-  <form action="/manual-entry/clear-staged" method="post" data-confirm="{{ tr('Clear all manual staging files?') }}" style="margin-top:8px;">
+  <form action="/manual-entry/clear-staged" method="post" data-confirm="{{ tr('Clear all manual staging files?') }}">
     <button class="btn btn-md btn-secondary" type="submit">{{ tr("Clear Manual Staging Files") }}</button>
   </form>
+  </div>
 </section>
-
-<section class="card">
-  <h3>{{ tr("2) Parse + Create Manual Output") }}</h3>
+<section class="manual-editor">
+  <p class="muted"><strong>{{ tr("Qty required") }}</strong> · {{ tr("internal label OR item key (eBay item # / Amazon SKU / ASIN) required") }}</p>
   <form id="manualBatchForm" action="/manual-entry/parse-text-batch" method="post">
     <div class="batch-grid">
       {% for row in prefill.batch_entries %}
@@ -98,6 +96,7 @@
       {% endfor %}
     </div>
 
+    <div class="card manual-footer">
     <label><input type="checkbox" name="write_to_items" {% if prefill.write_to_items == '1' %}checked{% endif %} style="width:auto;"> {{ tr("Write/update items.csv during batch (off by default)") }}</label>
     <input type="hidden" name="open_combined" id="open_combined" value="0">
     <div class="manual-warning">{{ tr("ALWAYS DOUBLE CHECK QUANTITY AND INTERNAL LABEL BEFORE OPENING PDF") }}</div>
@@ -106,165 +105,16 @@
       <button class="btn btn-md btn-secondary" type="submit" formaction="/manual-entry/create-batch" onclick="document.getElementById('open_combined').value='1';">{{ tr("Create Combined Manual Output PDF") }}</button>
       <button class="btn btn-lg btn-success" type="submit" formaction="/manual-entry/create-batch" name="auto_parse_text" value="1" onclick="document.getElementById('open_combined').value='1';">{{ tr("Parse Text and Open Combined PDF") }}</button>
     </div>
+    </div>
   </form>
 </section>
 
-<style>
-.batch-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 12px;
-}
-.manual-intro { font-size:13px; }
-.batch-grid.multi-labels {
-  grid-template-columns: repeat(2, minmax(420px, 1fr));
-}
-@media (max-width: 1100px) {
-  .batch-grid.multi-labels {
-    grid-template-columns: 1fr;
-  }
-}
-.batch-row h4 { margin: 0 0 8px; }
-.manual-row-actions { display:flex; gap:8px; justify-content:flex-end; }
-.remove-manual-item-btn { background:#c63a3a !important; color:#fff !important; border:1px solid #a52828 !important; }
-.add-manual-item-btn { background:#2f9e44 !important; color:#fff !important; border:1px solid #247a35 !important; }
-.manual-order-block, .manual-item-block { border:1px solid rgba(92, 108, 130, 0.18); border-radius:10px; padding:10px; background:#fbfcfe; margin-top:8px; }
-.manual-items-wrap { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:10px; margin-top:8px; }
-.manual-block-title { font-size:12px; font-weight:800; letter-spacing:0.03em; color:#536273; margin-bottom:8px; text-transform:uppercase; }
-.manual-item-header { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
-.manual-item-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px; }
-.manual-item-block { position:relative; }
-.drop-zone {
-  border: 2px dashed #7d8a99;
-  border-radius: 10px;
-  padding: 20px;
-  text-align: center;
-  margin-bottom: 10px;
-  cursor: pointer;
-  background: #f8fbff;
-}
-.drop-zone:hover { background: #eef6ff; }
-.drop-zone.active { background: #e8f2ff; border-color: #2f6fed; }
-.drop-title { font-weight: 700; font-size: 16px; }
-.drop-sub { color: #4b5563; margin-top: 4px; font-size: 13px; }
-.drop-choose {
-  display: inline-block;
-  margin-top: 10px;
-  padding: 8px 14px;
-  border-radius: 8px;
-  background: #0b5ed7;
-  color: #fff;
-  font-weight: 600;
-}
-.pending-count { margin: 8px 0; font-size: 13px; color: #444; transition: color 0.18s ease, text-shadow 0.18s ease; }
-.pending-count.pending-active { color: #3a7b4f; text-shadow: 0 0 18px rgba(88, 129, 87, 0.18); }
-.pending-file-list { margin: -2px 0 10px; font-size: 13px; color: #405a49; }
-.pending-file-list ul { margin: 0 0 0 18px; padding: 0; }
-.pending-file-list li { margin-bottom: 4px; word-break: break-word; }
-.manual-paste {
-  width: 100%;
-  min-height: 150px;
-  box-sizing: border-box;
-}
-.manual-warning {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(180, 58, 58, 0.35);
-  background: rgba(190, 66, 66, 0.12);
-  color: #9d1f1f;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-.label-pdf-row { display:flex; gap:8px; align-items:center; }
-.label-pdf-row select { flex:1 1 auto; }
-.manual-prefix-wrap { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:8px; }
-.manual-prefix-title { font-size:12px; font-weight:700; color:#49614f; min-width:100%; }
-</style>
 
+{% include "file_drop.html" %}
 <script>
 (function () {
-  const dropZone = document.getElementById('manualDropZone');
-  const fileInput = document.getElementById('manualFileInput');
-  const pendingCount = document.getElementById('manualPendingCount');
-  const pendingFileList = document.getElementById('manualPendingFileList');
-  const uploadForm = document.getElementById('manualUploadForm');
   const batchGrid = document.querySelector('.batch-grid');
-  const T = {
-    pending: {{ tr('Pending selection: {count} file(s)', count='__COUNT__')|tojson }},
-    amazonZip: {{ tr('Amazon ZIP')|tojson }},
-    zip: {{ tr('ZIP')|tojson }},
-    ebayPdf: {{ tr('eBay PDF')|tojson }},
-    amazonPdf: {{ tr('Amazon PDF')|tojson }},
-    pdf: {{ tr('PDF')|tojson }},
-    amazonTxt: {{ tr('Amazon TXT')|tojson }},
-    csv: {{ tr('CSV')|tojson }},
-    file: {{ tr('File')|tojson }},
-  };
-
-  function fmt(template, vars) {
-    let out = String(template || '');
-    Object.keys(vars || {}).forEach((key) => {
-      out = out.replaceAll(`__${key.toUpperCase()}__`, vars[key]);
-    });
-    return out;
-  }
-
-  if (!dropZone || !fileInput || !pendingCount || !uploadForm || !batchGrid) return;
-
-  let dt = new DataTransfer();
-
-  function refreshPending() {
-    pendingCount.textContent = fmt(T.pending, { count: String(dt.files.length) });
-    pendingCount.classList.toggle('pending-active', dt.files.length > 0);
-    if (!pendingFileList) return;
-    if (!dt.files.length) {
-      pendingFileList.innerHTML = '';
-      return;
-    }
-    const describe = (file) => {
-      const lower = String(file.name || '').toLowerCase();
-      if (lower.endsWith('.zip')) return lower.includes('amznbulklabels') ? T.amazonZip : T.zip;
-      if (lower.endsWith('.pdf')) return lower.includes('ebay') ? T.ebayPdf : (lower.includes('amazon') || lower.includes('amzn')) ? T.amazonPdf : T.pdf;
-      if (lower.endsWith('.txt')) return T.amazonTxt;
-      if (lower.endsWith('.csv')) return T.csv;
-      return T.file;
-    };
-    const items = Array.from(dt.files).map((file) => `<li><strong>[${describe(file)}]</strong> ${file.name}</li>`).join('');
-    pendingFileList.innerHTML = `<ul>${items}</ul>`;
-  }
-
-  function addFiles(fileList) {
-    for (const f of fileList) dt.items.add(f);
-    fileInput.files = dt.files;
-    refreshPending();
-  }
-
-  fileInput.addEventListener('change', (e) => addFiles(e.target.files));
-  dropZone.addEventListener('click', () => fileInput.click());
-  dropZone.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      fileInput.click();
-    }
-  });
-  ['dragenter', 'dragover'].forEach((evt) => dropZone.addEventListener(evt, (e) => {
-    e.preventDefault();
-    dropZone.classList.add('active');
-  }));
-  ['dragleave', 'drop'].forEach((evt) => dropZone.addEventListener(evt, (e) => {
-    e.preventDefault();
-    dropZone.classList.remove('active');
-  }));
-  dropZone.addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
-  uploadForm.addEventListener('submit', () => {
-    setTimeout(() => {
-      dt = new DataTransfer();
-      fileInput.value = '';
-      refreshPending();
-    }, 0);
-  });
+  if (!batchGrid) return;
 
   function syncSharedFields(card) {
     const firstItem = card.querySelector('.manual-item-block');
@@ -516,20 +366,3 @@
 })();
 </script>
 {% endblock %}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

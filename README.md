@@ -68,14 +68,14 @@ What that means:
 
 ## Typical Batch Workflow
 
-1. Upload label PDFs or ZIPs on the Dashboard.
-2. Upload the matching marketplace order export when available.
-3. Process the batch.
-4. Review any labels sent to **Unprocessed** or **Needs Review**.
-5. Reprocess if needed after saving item or variation changes.
-6. Open the combined PDF once the batch is clean.
+1. Drop label PDFs, Amazon PNGs or ZIPs and their order exports onto the Dashboard. Use the eBay CSV, Amazon TXT or Walmart XLSX export.
+2. Select **Upload, process & open PDF** for a single pass. To stage multiple groups, use **Upload only**, check **Staged Files**, then **Process Batch**. The quick action changes to print when auto-print is on.
+3. Check any duplicate warning. You can skip repeats, include them or cancel and leave the files staged.
+4. Resolve **Unprocessed Queue** first. Confirm the order or choose a variation. Removing a label from the queue skips it without creating output.
+5. Check **Items Needing Review**. **Save Changes** saves your edits and approves the rows currently shown by the filter. Clear the filter to review every row. Clearing flags is a separate action that affects all flagged rows.
+6. Select **Open Combined PDF**. Reprocess if the app detects changed print inputs. The choice to open an older PDF still checks both queues. Auto-print does not resume after a review interruption.
 
-If layout settings or `items.csv` change after a batch is processed, the app can prompt you to reprocess before opening the combined PDF so the output stays in sync.
+The latest batch shows its own results. The two queues can include work from earlier batches. An entry removed from the queue can still appear as unresolved in the batch history.
 
 ## Amazon 4x6 Labels And Reprints
 
@@ -198,8 +198,18 @@ Typical uses:
 
 - maintain item number, SKU, ASIN, internal label, and location data
 - review auto-added items that need cleanup
-- import replacement data through the staged import flow
+- preview additions and updates with **Stage Import** before applying them
 - use hints and item matching to reduce manual corrections over time
+
+### Moving between PCs
+
+1. On the PC you are leaving, save any edits in **Item Database**. Choose **Save a copy…** and select a folder that syncs between both PCs, or use **Download items.csv**. Wait for the file to finish syncing or transfer the download yourself.
+2. On the other PC, select or drop the latest saved file, then choose **Replace main items.csv**. The app validates the replacement and backs up the previous file under `backups/items_csv`. Restore a backup through the same replacement control.
+3. If both PCs were edited independently, keep a copy from each before reconciling them. Replacement swaps the whole database. The separate staged import tool adds or updates product information.
+
+Nothing is uploaded or pulled at startup. **Open Drive Link** is a saved shortcut per browser and local address. The native save dialog is available in supported browsers such as Chrome and Edge on localhost.
+
+See the [workspace update and verification notes](WORKSPACE_UPDATE.md) for design changes, benchmarks and limitations.
 
 ## Optional Native Launcher
 
