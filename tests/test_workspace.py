@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import os
 import time
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlencode, urlparse
@@ -16,7 +18,7 @@ from starlette.requests import Request
 
 from app import ui_server as ui
 from app.batch_manager import BatchManager
-from test_label_inputs import ID1, label_pdf, settings_for, write_orders
+from test_label_inputs import ID1, bulk_zip, label_pdf, order, settings_for, write_orders
 from test_walmart_and_duplicates import walmart_report
 
 
@@ -134,6 +136,95 @@ class WorkspaceTests(unittest.TestCase):
             response = asyncio.run(endpoint(path)(request(path, {"selected_labels": ["a"]})))
             self.assert_redirect(response, "/items/review")
 
+    def test_blank_history_cannot_block_upload_stale_open_or_selected_replay(self):
+        self.db.save_rows([dict(platform="amazon", amazon_sku="SKU-0", custom_label="Pouch")])
+        incoming = self.settings.incoming_batch_folder
+        write_orders(incoming / "orders.txt", (ID1,))
+        (incoming / (ID1 + ".pdf")).write_bytes(label_pdf(order_id=ID1))
+        old = self.settings.processed_root_folder / (datetime.now() - timedelta(days=28)).strftime("batch_%Y%m%d_%H%M%S_%f")
+        old.mkdir()
+        report = old / "batch_report.json"
+        report.write_text('{"timestamp":"","results":[]}')
+        fresh = self.manager.process_batch()
+        self.assertTrue(fresh["ok"], fresh)
+        report.write_text('{"results":[]}')
+        # A restored older folder may have a newer filesystem modification time.
+        touched = time.time() + 60
+        os.utime(old, (touched, touched))
+        self.assertEqual(self.manager._latest_batch_dir(), Path(fresh["batch_dir"]))
+        self.assertEqual(endpoint("/batch-table")(request("/batch-table")).context["selected_batch"],
+                         Path(fresh["batch_dir"]).name)
+        self.settings.config["print_layout"]["font_size"] += 1
+        action = endpoint("/batch/open-combined-latest")
+        self.assertIn("stale_open=1", action(None, None).headers["location"])
+        self.assertIn("open_pdf=", action(None, "1").headers["location"])
+        selected = self.manager.reprocess_selected_from_latest([ID1])
+        self.assertEqual(selected["combined"]["count"], 1)
+        self.assertEqual(report.read_text(), '{"results":[]}')
+        self.print_file.assert_not_called()
+
+    def test_queue_resolution_restores_date_and_preserves_damaged_report(self):
+        batch = self.settings.processed_root_folder / "batch_20240102_030405_678900"
+        batch.mkdir()
+        report = batch / "batch_report.json"
+        source = self.root / "sample.pdf"
+        source.write_bytes(label_pdf(order_id=ID1))
+        entry = {"label_pdf": str(source), "order": order()}
+        self.manager._save_unresolved_queue([entry])
+        report.write_text('{"results":')
+        self.assertFalse(self.manager.resolve_unmatched(str(source), ID1)["ok"])
+        self.assertEqual(report.read_text(), '{"results":')
+        self.assertEqual(len(self.manager._load_unresolved_queue()), 1)
+        self.assertFalse((batch / "output_pdfs").exists())
+        report.unlink()
+        self.assertTrue(self.manager.resolve_unmatched(str(source), ID1)["ok"])
+        self.assertEqual(json.loads(report.read_text())["timestamp"], "20240102_030405_678900")
+        self.assertEqual(self.manager._load_unresolved_queue(), [])
+
+    def test_cancel_and_clear_after_duplicate_zip_preserve_other_work(self):
+        incoming = self.settings.incoming_batch_folder
+        write_orders(incoming / "orders.txt", (ID1,))
+        archive = bulk_zip(ids=(ID1,))
+        (incoming / "a.zip").write_bytes(archive)
+        (incoming / "b.zip").write_bytes(archive)
+        self.seed_review()
+        self.manager._save_unresolved_queue([{"label_pdf": "pending.pdf"}])
+        manual = self.settings.manual_incoming_folder / "manual.pdf"
+        manual.write_bytes(label_pdf())
+        processed = self.settings.processed_root_folder / "kept.pdf"
+        processed.write_bytes(label_pdf())
+        protected = [self.db.csv_path, self.manager.unresolved_queue_path, manual, processed]
+        before = [path.read_bytes() for path in protected]
+        warning = asyncio.run(endpoint("/process")(request("/process"), "confirm", "upload_process_open", "1"))
+        self.assertEqual(len(warning.context["duplicates"]), 1)
+        self.assertIn('action="/staged/clear"', warning.body.decode())
+        dashboard = endpoint("/")(request("/"))
+        self.assertEqual(dashboard.context["status"]["staged_file_count"], 3)
+        self.assertIn('id="clearStagedFilesBtn"', dashboard.body.decode().split('class="card latest"')[0])
+        self.assertEqual((incoming / "a.zip").read_bytes(), archive)
+        cleared = endpoint("/staged/clear")()
+        self.assert_redirect(cleared, "/")
+        self.assertIn("Cleared+3+", cleared.headers["location"])
+        self.assertFalse(any(p.is_file() for p in incoming.rglob("*")))
+        self.assertEqual([path.read_bytes() for path in protected], before)
+
+    def test_locked_staging_stops_rerun_before_it_can_mix_batches(self):
+        incoming = self.settings.incoming_batch_folder
+        write_orders(incoming / "orders.txt", (ID1,))
+        (incoming / (ID1 + ".pdf")).write_bytes(label_pdf(order_id=ID1))
+        self.assertTrue(self.manager.process_batch()["ok"])
+        locked = incoming / "next.txt"
+        locked.write_text("pending")
+        with patch.object(Path, "unlink", side_effect=PermissionError), \
+                patch.object(self.manager, "process_batch") as process:
+            response = endpoint("/staged/clear")()
+            self.assertIn("Could+not+clear", response.headers["location"])
+            self.assertFalse(self.manager.reprocess_latest_batch()["ok"])
+            self.assertFalse(self.manager.reprocess_selected_from_latest([ID1])["ok"])
+            process.assert_not_called()
+        self.assertEqual(locked.read_text(), "pending")
+        self.assertFalse((incoming / "_source_manifest.json").exists())
+
     def test_stale_output_rerun_rechecks_new_unresolved_labels(self):
         def rerun():
             self.manager._save_unresolved_queue([{"label_pdf": "new.pdf"}])
@@ -185,6 +276,31 @@ class WorkspaceTests(unittest.TestCase):
         with fitz.open(match["output_pdf"]) as document:
             self.assertIn("WM-SKU", document[0].get_text())
         self.assert_redirect(ui._queue_guard_redirect(), "/items/review")
+
+    def test_drive_setup_requires_local_origin_and_no_account_for_manual_transfers(self):
+        action = endpoint("/items/drive/{action}")
+        with patch.object(ui, "drive") as drive:
+            drive.path.is_file.return_value = False
+            page = endpoint("/items")(request("/items"))
+            self.assertIn('href="/items/drive"', page.body.decode())
+            self.assertIn('action="/items/replace"', page.body.decode())
+            self.assertIn('href="/items/export"', page.body.decode())
+            self.assertNotIn('action="/items/drive/sync"', page.body.decode())
+            drive.path.is_file.return_value = True
+            dashboard = endpoint("/")(request("/"))
+            self.assertIn('action="/items/drive/sync"', dashboard.body.decode())
+            for origin in (b"https://example.invalid", b"http://127.0.0.1:8081"):
+                req = request("/items/drive/sync")
+                req.scope.update(server=("127.0.0.1", 8080), headers=[
+                    (b"host", b"127.0.0.1:8080"), (b"origin", origin)])
+                self.assert_redirect(action(req, "sync", None, "", "", "dashboard"), "/items/drive")
+            drive.sync.assert_not_called()
+            req = request("/items/drive/sync")
+            req.scope.update(server=("127.0.0.1", 8080), headers=[
+                (b"host", b"127.0.0.1:8080"), (b"origin", b"http://127.0.0.1:8080")])
+            drive.sync.return_value = {"action": "equal"}
+            self.assert_redirect(action(req, "sync", None, "", "", "dashboard"), "/")
+            drive.sync.assert_called_once_with("", "")
 
     def test_invalid_or_unbacked_transfer_leaves_original_bytes_intact(self):
         self.seed_review()

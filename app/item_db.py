@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import tempfile
+import threading
 from datetime import datetime, timedelta
 from dataclasses import dataclass
 from pathlib import Path
@@ -249,6 +250,7 @@ def _merge_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
 class ItemDB:
     def __init__(self, csv_path: Path, defaults: dict[str, bool]) -> None:
         self.csv_path = csv_path
+        self.write_lock = threading.RLock()
         self.defaults = defaults
         self._cached_rows: list[dict[str, str]] | None = None
         self._cached_sig: tuple[int, int] | None = None
@@ -338,30 +340,39 @@ class ItemDB:
             candidate = Path(folder) / "items.csv"
             with candidate.open("wb") as output:
                 shutil.copyfileobj(stream, output)
-            with candidate.open("r", encoding="utf-8-sig", newline="") as source:
-                header = source.readline()
-                source.seek(0)
-                delimiter = "\t" if header.count("\t") > header.count(",") else ","
-                rows = csv.reader(source, delimiter=delimiter, strict=True)
-                columns = next(rows, [])
-                if not any(key in columns for key in ("item_id", "ebay_item_number", "amazon_sku", "amazon_asin", "walmart_sku")):
-                    raise ValueError("Missing item identifiers")
-                records = [row for row in rows if row]
-                if any(len(row) != len(columns) for row in records):
-                    raise ValueError("Incomplete item records")
-            if delimiter == "\t":
-                with candidate.open("w", encoding="utf-8", newline="") as output:
-                    writer = csv.writer(output)
-                    writer.writerow(columns)
-                    writer.writerows(records)
-            if not ItemDB(candidate, self.defaults).load_rows():
-                raise ValueError("No readable items")
-            backup = self.create_backup_now()
-            if not backup and self.csv_path.exists() and self.csv_path.stat().st_size:
-                raise OSError("Backup failed")
-            candidate.replace(self.csv_path)
-            self._cached_sig = None
-            return backup
+            self.validate_transfer(candidate)
+            with self.write_lock:
+                backup = self.create_backup_now()
+                if not backup and self.csv_path.exists() and self.csv_path.stat().st_size:
+                    raise OSError("Backup failed")
+                candidate.replace(self.csv_path)
+                self._cached_sig = None
+                return backup
+
+    def validate_transfer(self, candidate: Path, *, csv_only: bool = False) -> int:
+        """Check a private copy. Only manual transfers accept tab-separated input."""
+        with candidate.open("r", encoding="utf-8-sig", newline="") as source:
+            header = source.readline()
+            source.seek(0)
+            delimiter = "\t" if header.count("\t") > header.count(",") else ","
+            if csv_only and delimiter == "\t":
+                raise ValueError("Choose an exported CSV")
+            rows = csv.reader(source, delimiter=delimiter, strict=True)
+            columns = next(rows, [])
+            if not any(key in columns for key in ("item_id", "ebay_item_number", "amazon_sku", "amazon_asin", "walmart_sku")):
+                raise ValueError("Missing item identifiers")
+            records = [row for row in rows if row]
+            if any(len(row) != len(columns) for row in records):
+                raise ValueError("Incomplete item records")
+        if delimiter == "\t":
+            with candidate.open("w", encoding="utf-8", newline="") as output:
+                writer = csv.writer(output)
+                writer.writerow(columns)
+                writer.writerows(records)
+        count = len(ItemDB(candidate, self.defaults).load_rows())
+        if not count:
+            raise ValueError("No readable items")
+        return count
 
     def _row_identity(self, row: dict[str, str]) -> str:
         parts = [
@@ -480,6 +491,11 @@ class ItemDB:
     def save_rows(self, rows: Iterable[dict[str, str]], action: str = "save") -> None:
         before_rows = self.load_rows()
         canonical = _merge_rows([_normalize_row(r) for r in rows])
+        with self.write_lock:
+            self._write_rows(canonical)
+        self._append_change_log(action, before_rows, canonical)
+
+    def _write_rows(self, canonical: list[dict[str, str]]) -> None:
         tmp = self.csv_path.with_suffix(".tmp")
         with tmp.open("w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=FIELDS)
@@ -489,7 +505,6 @@ class ItemDB:
         tmp.replace(self.csv_path)
         self._cached_rows = self._clone_rows(canonical)
         self._cached_sig = self._file_sig()
-        self._append_change_log(action, before_rows, canonical)
 
     def index(self) -> dict[tuple[str, str], dict[str, str]]:
         idx: dict[tuple[str, str], dict[str, str]] = {}

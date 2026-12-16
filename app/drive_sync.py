@@ -1,0 +1,243 @@
+"""One user-initiated handoff of a single Google Drive CSV. No startup requests."""
+from __future__ import annotations
+
+import base64
+import csv
+import ctypes
+import hashlib
+import io
+import json
+import os
+import re
+import secrets
+import tempfile
+import threading
+import time
+from datetime import datetime
+from http.client import HTTPSConnection, HTTPException
+from pathlib import Path
+from urllib.parse import urlencode
+
+from .item_db import ItemDB
+
+SCOPE = "https://www.googleapis.com/auth/drive.file"
+MAX_BYTES = 5 * 1024 * 1024  # Drive simple media upload limit
+FIELDS = "id,title,etag,sha256Checksum,fileSize,capabilities(canEdit),labels(trashed),modifiedDate,mimeType"
+
+
+class DriveError(Exception):
+    """Safe to display. Never include request data or credentials."""
+
+
+def _protect(data: bytes, *, decrypt: bool = False) -> bytes:
+    """Windows DPAPI in current-user mode. Never fall back to plaintext."""
+    if os.name != "nt":
+        raise DriveError("Google Drive sync needs Windows. Manual transfers are still available.")
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_uint32), ("data", ctypes.c_void_p)]
+
+    buffer = ctypes.create_string_buffer(data)
+    source = Blob(len(data), ctypes.addressof(buffer))
+    result = Blob()
+    crypt = ctypes.windll.crypt32
+    operation = crypt.CryptUnprotectData if decrypt else crypt.CryptProtectData
+    if not operation(ctypes.byref(source), None, None, None, None, 1, ctypes.byref(result)):
+        raise DriveError("Windows could not access the saved sign-in. Reconnect Google Drive.")
+    try:
+        return ctypes.string_at(result.data, result.length)
+    finally:
+        ctypes.windll.kernel32.LocalFree(ctypes.c_void_p(result.data))
+
+
+def _request(host: str, path: str, *, method="GET", body=None, headers=None) -> bytes:
+    connection = HTTPSConnection(host, timeout=20)
+    try:
+        connection.request(method, path, body=body, headers=headers or {})
+        response = connection.getresponse()
+        if response.status in (409, 412):
+            raise DriveError("The Drive file changed during sync. Check both copies and try again.")
+        if response.status in (400, 401) and host == "oauth2.googleapis.com":
+            raise DriveError("Sign-in expired or was declined. Reconnect Google Drive.")
+        if response.status in (401, 403, 404):
+            raise DriveError("Check your Google account, API setup and Editor access to the shared CSV.")
+        if response.status != 200:
+            raise DriveError("Google Drive could not confirm the request. Sync again to check both copies.")
+        data = response.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise DriveError("The file exceeds 5 MB. Use a manual transfer.")
+        return data
+    except (OSError, HTTPException) as error:
+        raise DriveError("Could not reach Google Drive. Check your connection and sync again.") from error
+    finally:
+        connection.close()
+
+
+def _tokens(client: dict, **grant) -> dict:
+    payload = urlencode({"client_id": client["client_id"], "client_secret": client["client_secret"], **grant})
+    data = json.loads(_request("oauth2.googleapis.com", "/token", method="POST", body=payload,
+                               headers={"Content-Type": "application/x-www-form-urlencoded"}))
+    if not data.get("access_token") or data.get("scope", SCOPE) != SCOPE:
+        raise DriveError("Reconnect with access to the selected file only.")
+    return data
+
+
+class DriveFile:
+    """The desktop Google Picker grants access to the selected file ID."""
+
+    def __init__(self, file_id: str, token: str):
+        self.path = "/drive/v2/files/" + file_id
+        self.headers = {"Authorization": "Bearer " + token}
+
+    def read(self) -> tuple[dict, bytes]:
+        # Drive v2 exposes the file ETag for conditional media updates.
+        params = urlencode({"fields": FIELDS, "supportsAllDrives": "true"})
+        meta = json.loads(_request("www.googleapis.com", self.path + "?" + params, headers=self.headers))
+        if (not meta.get("title", "").lower().endswith(".csv") or meta.get("labels", {}).get("trashed")
+                or meta.get("mimeType", "").startswith("application/vnd.google-apps.")
+                or not meta.get("capabilities", {}).get("canEdit") or not meta.get("etag")):
+            raise DriveError("Select a shared CSV file you can edit. Google Sheets files are unsupported.")
+        if int(meta.get("fileSize", 0)) > MAX_BYTES:
+            raise DriveError("The file exceeds 5 MB. Use a manual transfer.")
+        content = _request("www.googleapis.com", self.path + "?alt=media&supportsAllDrives=true",
+                           headers=self.headers)
+        if hashlib.sha256(content).hexdigest() != meta.get("sha256Checksum"):
+            raise DriveError("Drive could not verify the file contents. Wait for the upload and try again.")
+        return meta, content
+
+    def update(self, content: bytes, etag: str) -> None:
+        params = urlencode({"uploadType": "media", "supportsAllDrives": "true", "newRevision": "true",
+                            "fields": "sha256Checksum"})
+        response = _request("www.googleapis.com", "/upload" + self.path + "?" + params,
+                            method="PUT", body=content,
+                            headers={**self.headers, "Content-Type": "text/csv", "If-Match": etag})
+        if json.loads(response).get("sha256Checksum") != hashlib.sha256(content).hexdigest():
+            raise DriveError("Drive did not confirm the saved copy. Sync again to check both copies.")
+
+
+class DriveSync:
+    def __init__(self, db: ItemDB, state_path: Path | None = None):
+        self.db = db
+        identity = hashlib.sha256(str(db.csv_path.resolve()).casefold().encode()).hexdigest()
+        directory = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "LabelEnricher"
+        self.path = state_path or directory / f"drive-{identity}.bin"
+        self.lock = threading.Lock()
+        self.pending = None
+
+    def _save(self, state: dict) -> None:
+        protected = _protect(json.dumps(state).encode())
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_bytes(protected)
+        temporary.replace(self.path)
+
+    def _load(self) -> dict:
+        if not self.path.exists():
+            raise DriveError("Connect Google Drive first.")
+        return json.loads(_protect(self.path.read_bytes(), decrypt=True))
+
+    def title(self) -> str:
+        return self._load()["title"]
+
+    def disconnect(self) -> None:
+        with self.lock:
+            self.pending = None
+            self.path.unlink(missing_ok=True)
+
+    def begin(self, config: bytes, callback: str) -> tuple[str, str]:
+        try:
+            client = json.loads(config)["installed"]
+            client_id, secret = client["client_id"], client["client_secret"]
+            if (not re.fullmatch(r"[\w.-]+\.apps\.googleusercontent\.com", client_id)
+                    or not isinstance(secret, str) or not secret):
+                raise ValueError()
+        except (KeyError, TypeError, ValueError) as error:
+            raise DriveError("Choose the Desktop app JSON downloaded from Google Cloud.") from error
+        state = secrets.token_urlsafe(32)
+        verifier = secrets.token_urlsafe(64)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        with self.lock:
+            self.pending = (state, time.monotonic(), verifier, callback,
+                            {"client_id": client_id, "client_secret": secret})
+        options = {"client_id": client_id, "redirect_uri": callback, "response_type": "code",
+                   "scope": SCOPE, "prompt": "consent", "trigger_onepick": "true", "access_type": "offline",
+                   "state": state, "code_challenge": challenge, "code_challenge_method": "S256"}
+        return "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(options), state
+
+    def finish(self, state: str, cookie: str, code: str, file_id: str) -> None:
+        with self.lock:
+            if (not self.pending or self.pending[0] != state or state != cookie
+                    or time.monotonic() - self.pending[1] > 600):
+                raise DriveError("Sign-in expired. Start again from Item Database.")
+            _, _, verifier, callback, client = self.pending
+            self.pending = None
+            if not code or not re.fullmatch(r"[A-Za-z0-9_-]+", file_id):
+                raise DriveError("No CSV selected. The previous connection is unchanged.")
+            tokens = _tokens(client, code=code, code_verifier=verifier, redirect_uri=callback,
+                             grant_type="authorization_code")
+            if not tokens.get("refresh_token"):
+                raise DriveError("Google did not grant offline access. Reconnect Google Drive.")
+            meta, data = DriveFile(file_id, tokens["access_token"]).read()
+            self._validate(data)
+            local = self.db.csv_path.read_bytes()
+            baseline = meta["sha256Checksum"] if data == local else None
+            self._save({**client, "refresh_token": tokens["refresh_token"], "file_id": file_id,
+                        "title": meta["title"], "baseline": baseline})
+
+    def _validate(self, data: bytes) -> int:
+        if len(data) > MAX_BYTES:
+            raise DriveError("The file exceeds 5 MB. Use a manual transfer.")
+        with tempfile.TemporaryDirectory(dir=self.db.csv_path.parent) as folder:
+            candidate = Path(folder) / "items.csv"
+            candidate.write_bytes(data)
+            try:
+                return self.db.validate_transfer(candidate, csv_only=True)
+            except (ValueError, csv.Error) as error:
+                raise DriveError("Invalid or empty item file. Choose an exported items.csv. Your data is unchanged.") from error
+
+    def sync(self, choice: str = "", snapshot: str = "") -> dict:
+        with self.lock:
+            state = self._load()
+            local = self.db.csv_path.read_bytes()
+            token = _tokens(state, grant_type="refresh_token", refresh_token=state["refresh_token"])
+            remote = DriveFile(state["file_id"], token["access_token"])
+            meta, shared = remote.read()
+            drive_count = self._validate(shared)
+            here = hashlib.sha256(local).hexdigest()
+            there = meta["sha256Checksum"]
+            baseline = state["baseline"]
+            # A choice applies only to the two copies shown on the comparison page.
+            current = hashlib.sha256((state["file_id"] + here + there).encode()).hexdigest()
+            if choice and (choice not in ("local", "drive") or current != snapshot):
+                raise DriveError("A copy changed since you reviewed it. Sync again.")
+            if here == there:
+                action = "equal"
+            elif choice:
+                action = choice
+            elif here == baseline:
+                action = "drive"
+            elif there == baseline:
+                action = "local"
+            else:
+                modified = datetime.fromtimestamp(self.db.csv_path.stat().st_mtime)
+                return {"snapshot": current, "file_id": state["file_id"], "title": meta["title"],
+                        "conflict": baseline is not None, "local_time": modified.isoformat(timespec="minutes"),
+                        "drive_time": meta.get("modifiedDate", ""), "local_count": len(self.db.load_rows()),
+                        "drive_count": drive_count}
+
+            with self.db.write_lock:
+                if self.db.csv_path.read_bytes() != local:
+                    raise DriveError("Items changed on this PC. Save your work and sync again.")
+                if action == "drive":
+                    self.db.replace_from_upload(io.BytesIO(shared))
+                elif action == "local":
+                    self._validate(local)
+                    # Keep a separate recoverable copy even if the upload times out.
+                    self.db.backups_dir.mkdir(parents=True, exist_ok=True)
+                    backup = self.db.backups_dir / datetime.now().strftime("items_drive_%Y%m%d_%H%M%S_%f.csv")
+                    with backup.open("xb") as stream:
+                        stream.write(shared)
+                    remote.update(local, meta["etag"])
+                state["baseline"] = here if action == "local" else there
+                self._save(state)
+            return {"action": action}

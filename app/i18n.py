@@ -1426,6 +1426,67 @@ ZH_TW_TRANSLATIONS: dict[str, str] = {
 
 # Shared workspace copy, in Korean, Simplified Chinese and Traditional Chinese.
 _WORKSPACE_TEXT = {
+    "Connect Google Drive": ("Google Drive 연결", "连接 Google 云端硬盘", "連結 Google 雲端硬碟"),
+    "Reconnect Google Drive": ("Google Drive 다시 연결", "重新连接 Google 云端硬盘", "重新連結 Google 雲端硬碟"),
+    "Manage sync": ("동기화 관리", "管理同步", "管理同步"),
+    "Sync items.csv": ("items.csv 동기화", "同步 items.csv", "同步 items.csv"),
+    "Sign in and choose a CSV": ("로그인하고 CSV 선택", "登录并选择 CSV", "登入並選擇 CSV"),
+    "First setup for the team": ("팀 최초 설정", "团队初始设置", "團隊初始設定"),
+    "Desktop app JSON from your team": ("팀에서 받은 데스크톱 앱 JSON", "团队提供的桌面应用 JSON", "團隊提供的桌面應用程式 JSON"),
+    "Clients": ("클라이언트", "客户端", "用戶端"),
+    "This PC": ("이 PC", "这台电脑", "這台電腦"),
+    "{count} items": ("상품 {count}개", "{count} 件商品", "{count} 件商品"),
+    "Both copies changed": ("두 파일이 모두 변경되었습니다", "两份文件均已更改", "兩份檔案均已變更"),
+    "Choose your starting copy": ("처음 사용할 파일 선택", "选择初始文件", "選擇初始檔案"),
+    "Use Drive copy": ("Drive 파일 사용", "使用云端副本", "使用雲端副本"),
+    "Use this PC’s copy": ("이 PC의 파일 사용", "使用本机副本", "使用本機副本"),
+    "View Drive copy": ("Drive 파일 보기", "查看云端副本", "檢視雲端副本"),
+    "Disconnect this PC": ("이 PC 연결 해제", "断开此电脑的连接", "中斷此電腦的連線"),
+    "Save your edits before syncing items.csv.": ("동기화 전에 변경 사항을 저장하세요.", "请先保存更改再同步。", "請先儲存變更再同步。"),
+    "This PC and Drive already match.": ("이 PC와 Drive 파일이 일치합니다.", "此电脑和云端文件已一致。", "此電腦和雲端檔案已相同。"),
+    "Google Drive disconnected on this PC.": ("이 PC에서 Drive 연결을 해제했습니다.", "已断开此电脑的云端连接。", "已中斷此電腦的雲端連線。"),
+    "Drive connected. Sync to compare both copies.": ("Drive가 연결되었습니다. 동기화하여 두 파일을 비교하세요.", "已连接。同步以比较两份文件。", "已連結。同步以比較兩份檔案。"),
+    "Updated this PC from Drive. The previous local copy was backed up.": (
+        "기존 파일을 백업하고 Drive에서 이 PC를 업데이트했습니다.", "已备份本机原文件并从云端更新。", "已備份本機原始檔案並從雲端更新。"),
+    "Saved items.csv to Drive. The previous Drive copy was backed up.": (
+        "기존 Drive 파일을 백업하고 items.csv를 저장했습니다.", "已备份云端原文件并上传 items.csv。", "已備份雲端原始檔案並上傳 items.csv。"),
+    "Disconnect this PC? Both copies of items.csv will stay in place.": (
+        "이 PC의 연결을 해제할까요? 두 파일은 그대로 유지됩니다.", "断开此电脑的连接？两份文件均会保留。", "中斷此電腦的連線？兩份檔案均會保留。"),
+    "Back up this PC and replace its items.csv with the Drive copy?": (
+        "이 PC의 items.csv를 백업한 다음 Drive 파일로 바꿀까요?", "备份本机 items.csv 并用云端副本替换？", "備份本機 items.csv 並用雲端副本取代？"),
+    "Back up the shared file and replace it for everyone using Drive?": (
+        "공유 파일을 백업한 다음 모든 사용자의 공유 파일을 교체할까요?", "备份并替换所有人使用的云端共享文件？", "備份並取代所有人使用的雲端共用檔案？"),
+    "Nothing was replaced. Compare both copies before choosing one. Your choice replaces the other copy after a backup.": (
+        "아직 변경되지 않았습니다. 비교 후 하나를 선택하세요. 다른 파일은 백업한 다음 교체합니다.",
+        "尚未替换。请先比较再选择，另一份文件会在备份后被替换。", "尚未取代。請先比較再選擇，另一份檔案會在備份後被取代。"),
+    "Sync before you start and after you finish. If both copies changed, you choose which to keep.": (
+        "작업 전후에 동기화하세요. 두 파일 모두 변경되었다면 유지할 파일을 선택하세요.",
+        "工作前后同步。若两份文件均已更改，请选择保留哪份。", "工作前後同步。若兩份檔案均已變更，請選擇保留哪份。"),
+    "Sign in with your own account and select the shared items.csv. Connecting leaves both copies unchanged.": (
+        "본인 계정으로 로그인하고 공유된 items.csv를 선택하세요. 연결해도 파일은 변경되지 않습니다.",
+        "用自己的账号登录，选择共享的 items.csv。连接时不会更改文件。", "用自己的帳戶登入，選擇共用的 items.csv。連結時不會變更檔案。"),
+    "Upload a current items.csv to Drive once. Share that file with each operator as an Editor. Keep it as a CSV.": (
+        "최신 items.csv를 Drive에 올리고 모든 작업자에게 편집 권한을 주세요. CSV 형식을 유지하세요.",
+        "上传最新的 items.csv，向每位操作员授予编辑权限。保留 CSV 格式。", "上傳最新的 items.csv，授予每位操作員編輯權限。保留 CSV 格式。"),
+    "In one Google Cloud project, enable both APIs.": (
+        "한 Google Cloud 프로젝트에서 두 API를 사용 설정하세요.", "在同一 Google Cloud 项目中启用两个 API。", "在同一 Google Cloud 專案中啟用兩個 API。"),
+    "Configure the audience and add operators as test users if required. Request only the drive.file scope.": (
+        "대상을 설정하고 필요한 경우 작업자를 테스트 사용자로 추가하세요. drive.file 권한만 요청하세요.",
+        "设置受众，按需添加测试用户。仅请求 drive.file 权限。", "設定目標對象，視需要新增測試使用者。只要求 drive.file 權限。"),
+    "Create a Desktop app client. Download its JSON and provide it privately to each PC.": (
+        "데스크톱 앱 클라이언트를 만들고 JSON을 다운로드하여 각 PC에 안전하게 전달하세요.",
+        "创建桌面应用客户端，下载 JSON 并私下传给各电脑。", "建立桌面應用程式用戶端，下載 JSON 並私下傳給各電腦。"),
+    "External apps in Testing require sign-in again after seven days.": (
+        "테스트 단계의 외부 앱은 7일 후 다시 로그인해야 합니다.", "外部应用在测试阶段需在七天后重新登录。", "外部應用程式在測試階段需在七天後重新登入。"),
+    "Check repeated labels before printing. Cancel keeps the files staged.": (
+        "인쇄 전에 중복 라벨을 확인하세요. 취소하면 파일은 그대로 유지됩니다.",
+        "打印前请检查重复的标签。取消会保留暂存文件。", "列印前請檢查重複的標籤。取消會保留暫存檔案。"),
+    "Matches include this batch, the last 24 hours and undated records. A match does not confirm printing.": (
+        "현재 배치, 최근 24시간, 날짜가 없는 기록을 확인합니다. 일치하더라도 인쇄 여부는 알 수 없습니다.",
+        "检查本批次、最近 24 小时和没有日期的记录。匹配并不表示已打印。", "檢查本批次、最近 24 小時和沒有日期的記錄。符合並不表示已列印。"),
+    "Unknown time": ("시간 미상", "时间未知", "時間未知"),
+    "This batch": ("현재 배치", "本批次", "本批次"),
+    "Cleared {count} staged file(s)": ("스테이징 파일 {count}개를 비웠습니다", "已清除 {count} 个暂存文件", "已清除 {count} 個暫存檔案"),
     "Match labels before opening the PDF.": ("PDF를 열기 전에 라벨을 연결하세요.", "请先匹配标签，再打开 PDF。", "請先配對標籤，再開啟 PDF。"),
     "Review items before opening the PDF.": ("PDF를 열기 전에 상품을 검토하세요.", "请先核对商品，再打开 PDF。", "請先核對商品，再開啟 PDF。"),
     "Both queues are clear. Open the combined PDF.": ("검토가 끝났습니다. 통합 PDF를 여세요.", "两个队列均已清空。请打开合并 PDF。", "兩個佇列皆已清空。請開啟合併 PDF。"),

@@ -11,6 +11,7 @@ import fitz
 from openpyxl import Workbook
 
 from app.batch_manager import BatchManager
+from app.label_duplicates import find_duplicate_labels, label_fingerprint
 from app.item_db import ItemDB, ItemRecord
 from app import ui_server
 from app.label_text_extractor import _recipient_address_from_lines
@@ -250,6 +251,47 @@ class DuplicateTests(unittest.TestCase):
             skipped = manager.process_batch(duplicate_action="skip")
             self.assertTrue(skipped["all_duplicates_skipped"])
             self.assertEqual(str(manager._latest_batch_dir()), first["batch_dir"])
+
+    def test_recent_history_uses_folder_date_for_fingerprint_and_tracking(self):
+        now = datetime(2026, 12, 16, 15, 30)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            label = root / "renamed.pdf"
+            shipping_pdf(label)
+            src = {"pdf": str(label), "original_source": label.name}
+            for folder in ("batch_20261215_153000", "batch_20261215_153000_000001", "batch_undated"):
+                history = root / folder / "batch_report.json"
+                history.parent.mkdir()
+                for stamp in ("", "  ", None, 123, "20260230_120000"):
+                    for identity in ({"fingerprint": label_fingerprint(label, src)}, {"tracking_number": "1Z-123"}):
+                        with self.subTest(folder=folder, stamp=stamp, identity=list(identity)):
+                            history.write_text(json.dumps({"timestamp": stamp, "results": [
+                                {"status": "matched", "source": {**identity, "original_source": "first.pdf"}}]}))
+                            hits = find_duplicate_labels([src], lambda _: {"tracking_number": "1z 123"}, root, now)
+                            self.assertEqual([hit["previous_file"] for hit in hits], ["first.pdf"])
+                            expected = "Unknown time" if folder == "batch_undated" else "2026-12-15 15:30:00"
+                            self.assertEqual(hits[0]["processed_at"], expected)
+                history.unlink()
+
+    def test_expired_history_cannot_block_checks_but_recent_corruption_is_reported(self):
+        now = datetime(2026, 12, 16, 15, 30)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            label = root / "label.pdf"
+            shipping_pdf(label)
+            src = {"pdf": str(label), "original_source": label.name}
+            history = root / "batch_20261215_152959_999999" / "batch_report.json"
+            history.parent.mkdir()
+            history.write_text(json.dumps({"results": [{"status": "matched", "label_pdf": str(label)}]}))
+            self.assertEqual(find_duplicate_labels([src], lambda _: {}, root, now), [])
+            history.write_text("{")
+            self.assertEqual(find_duplicate_labels([src], lambda _: {}, root, now), [])
+            recent = root / "batch_20261216_150000" / history.name
+            recent.parent.mkdir()
+            for content in ("{", "[]", '{"results":[null]}'):
+                recent.write_text(content)
+                with self.assertRaisesRegex(ValueError, "batch_20261216_150000"):
+                    find_duplicate_labels([src], lambda _: {}, root, now)
 
     def test_history_expires_after_24_hours(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -25,6 +25,9 @@ backups/
 items.csv
 config.yaml
 config.local.yaml
+client_secret*.json
+credentials.json
+drive-*.bin
 label_location_hints.csv
 
 # Native launcher build output

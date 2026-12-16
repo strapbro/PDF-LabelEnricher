@@ -70,7 +70,7 @@ What that means:
 
 1. Drop label PDFs, Amazon PNGs or ZIPs and their order exports onto the Dashboard. Use the eBay CSV, Amazon TXT or Walmart XLSX export.
 2. Select **Upload, process & open PDF** for a single pass. To stage multiple groups, use **Upload only**, check **Staged Files**, then **Process Batch**. The quick action changes to print when auto-print is on.
-3. Check any duplicate warning. You can skip repeats, include them or cancel and leave the files staged.
+3. Check any duplicate warning. Skip repeats, include them or cancel to leave uploads staged. **Clear Staged Files** on the warning or the dashboard removes the batch uploads after confirmation. Manual staging, archives, the item database and both queues stay intact. Each queue has its own **Clear** button beside its count.
 4. Resolve **Unprocessed Queue** first. Confirm the order or choose a variation. Removing a label from the queue skips it without creating output.
 5. Check **Items Needing Review**. **Save Changes** saves your edits and approves the rows currently shown by the filter. Clear the filter to review every row. Clearing flags is a separate action that affects all flagged rows.
 6. Select **Open Combined PDF**. Reprocess if the app detects changed print inputs. The choice to open an older PDF still checks both queues. Auto-print does not resume after a review interruption.
@@ -149,6 +149,11 @@ last 24 hours. A confirmation screen lists file/page, recipient, tracking, previ
 batch and processing time. Choose **Skip duplicates and continue** or **Include
 duplicates and continue**; Cancel leaves staging intact. A renamed or overlapping
 PDF can still contain duplicates. The check also covers Amazon PNG/ZIP inputs.
+A missing or invalid report timestamp falls back to the date in the batch folder name.
+The app still checks undated matches. An unreadable report blocks processing
+unless its folder shows it is older than 24 hours. Keep the archive and restore
+the damaged report from a backup. Clearing staged files does not repair history.
+The latest batch follows the batch date even after a folder is copied.
 Processing history is local to this app's processed folder and does not prove a
 label was physically printed. Failed or unresolved labels are not counted as
 previously processed. The existing explicit reprocess actions remain available
@@ -202,6 +207,25 @@ Typical uses:
 - use hints and item matching to reduce manual corrections over time
 
 ### Moving between PCs
+
+Once connected, click **Sync items.csv** on the dashboard **before starting** and **after saving your work**. Wait for the result before switching PCs. Everyone signs in with their own Google account. Drive for desktop is optional. You can keep using [manual transfers](#manual-transfers) without Google setup.
+
+#### One-time Google Drive setup
+
+1. Save the current database and choose **Item Database → Download items.csv**. Upload that file to Drive once. Keep the CSV format. Share the single file with each operator as an **Editor**. Start with a disposable copy to verify the handoff. Everyone must pick the same file. A new upload can have a different file ID.
+2. Enable the [Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and [Google Picker API](https://console.cloud.google.com/apis/library/picker.googleapis.com) in the same Google Cloud project. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), set up the audience and add test users if required. Select only the [drive.file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+3. Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client. Download its JSON and provide it privately to each PC. Keep it outside the repository. External apps left in [Testing](https://developers.google.com/identity/protocols/oauth2#expiration) normally require another sign-in after seven days.
+4. On each Windows PC use the normal launcher. Open **Item Database → Connect Google Drive**, choose the JSON, then **Sign in and choose a CSV**. Select the shared file in [Google’s desktop picker](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker). Connecting leaves both copies unchanged.
+5. Click **Sync items.csv**. If the initial copies differ, compare their item counts and times, inspect the files if necessary, and choose which to keep. On a new PC with an empty database, choose **Use Drive copy**.
+
+#### What sync does
+
+- Each click compares both files with the last common version by content. If just this PC changed, the app uploads. If only Drive changed, the app downloads. If both changed independently, it stops for a choice and rechecks both files before applying it. The choice replaces the whole file. Cancel to reconcile changes manually. Avoid editing in other tabs or running a batch during a handoff.
+- Only the item database transfers, including review flags. Labels, order reports, settings, unresolved labels and batch history stay local. Nothing syncs at startup.
+- The app saves the prior copy under `backups/items_csv` on the PC performing the sync. Files starting with `items_drive_` are pre-upload Drive copies. Use **Replace main items.csv** to restore a backup. If the network drops, sync again to compare the copies. Drive sync accepts nonempty CSV exports up to 5 MB.
+- **Item Database → Drive link, imports & backups → Manage sync** lets you reconnect or disconnect this PC. The app protects saved sign-in data with [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) under `%LOCALAPPDATA%\LabelEnricher` for this Windows profile and database path. Disconnect removes the local connection. You can also [revoke access at Google](https://myaccount.google.com/connections) and remove access to the shared file.
+
+#### Manual transfers
 
 1. On the PC you are leaving, save any edits in **Item Database**. Choose **Save a copy…** and select a folder that syncs between both PCs, or use **Download items.csv**. Wait for the file to finish syncing or transfer the download yourself.
 2. On the other PC, select or drop the latest saved file, then choose **Replace main items.csv**. The app validates the replacement and backs up the previous file under `backups/items_csv`. Restore a backup through the same replacement control.

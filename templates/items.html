@@ -19,7 +19,10 @@
     <div class="actions">
       <button class="btn" id="saveCopyBtn" type="button" hidden>{{ icon('folder',16) }}{{ tr("Save a copy…") }}</button>
       <a class="btn" href="/items/export">{{ icon("download",16) }}{{ tr("Download items.csv") }}</a>
+      {% if drive_connected %}{% include "sync_button.html" %}
+      {% else %}
       <button id="openSharedSheetLink" class="btn" type="button">{{ tr("Open Drive Link") }}{{ icon('external',15) }}</button>
+      <a href="/items/drive" class="btn btn-open drive-setup-link">{{ icon("refresh",16) }}{{ tr("Connect Google Drive") }}</a>{% endif %}
     </div>
   </div>
   <span id="copyStatus" role="status"></span>
@@ -27,8 +30,11 @@
     <summary>{{ icon('sliders',16) }}{{ tr("Drive link, imports & backups") }}{{ icon("down",16) }}</summary>
     <div class="items-top-grid">
       <div class="items-flow-box">
-        <h3>{{ tr("Drive link") }}</h3>
-        <p class="flow-sub">{{ tr("Save a copy in Drive. On the other PC, choose that file and replace items.csv.") }}</p>
+        <div class="section-head">
+          <h3>{{ tr("Drive link") }}</h3>
+          {% if drive_connected %}<a class="drive-setup-link" href="/items/drive">{{ tr("Manage sync") }}</a>{% endif %}
+        </div>
+        {% if drive_connected %}<button id="openSharedSheetLink" class="btn" type="button">{{ tr("Open Drive Link") }}{{ icon('external',15) }}</button>{% endif %}
         <div class="items-shared-link">
           <input id="sharedSheetLink" type="text" placeholder="{{ tr('Paste shared Drive/Sheet link here') }}">
           <button id="saveSharedSheetLink" class="btn" type="button">{{ tr("Save Link") }}</button>
@@ -138,7 +144,7 @@
     <form id="clearNeedsReviewFormInline" action="/items/clear-needs-review" method="post">
       <input type="hidden" name="from_page" value="{{ page_mode or 'items' }}">
       <input type="hidden" id="clearNeedsReviewModeInline" name="mode" value="clear_flags">
-      <button class="text-danger" type="submit">{{ tr("Clear Items Needing Review") }}</button>
+      <button class="btn btn-clear" type="submit">{{ icon("clear", 15) }}{{ tr("Clear Items Needing Review") }}</button>
     </form>
   </div>
   {% if page_mode == 'review' and not rows %}<div class="empty">{{ icon('check') }}{{ tr("No items need review.") }} <a href="/">{{ tr("Back to Dashboard") }}</a></div>{% endif %}
@@ -258,6 +264,14 @@
   const openSharedSheetLink = document.getElementById('openSharedSheetLink');
   let isDirty = false;
   const tools = document.getElementById('dataTools');
+  function requireSavedItems(event) {
+    if (!isDirty) return;
+    event.preventDefault();
+    copyStatus.textContent = {{ tr("Save your edits before syncing items.csv.")|tojson }};
+    saveBtn.focus();
+  }
+  document.querySelector('.drive-sync')?.addEventListener('submit', requireSavedItems);
+  document.querySelector('.drive-setup-link')?.addEventListener('click', requireSavedItems);
   const copyButton = document.getElementById('saveCopyBtn');
   const copyStatus = document.getElementById('copyStatus');
   copyButton.hidden = typeof window.showSaveFilePicker !== 'function';
