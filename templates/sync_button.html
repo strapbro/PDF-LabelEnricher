@@ -1,4 +1,4 @@
 <form action="/items/drive/sync" method="post" class="drive-sync">
   <input type="hidden" name="back" value="{{ page_mode|default('dashboard' if request.url.path == '/' else 'items') }}">
-  <button class="btn btn-open" type="submit">{{ icon("refresh", 16) }}{{ tr("Sync items.csv") }}</button>
+  <button class="btn {{ 'btn-primary' if page_mode == 'items' else 'btn-open' }}" type="submit">{{ icon("refresh", 16) }}{{ tr("Sync items.csv") }}</button>
 </form>

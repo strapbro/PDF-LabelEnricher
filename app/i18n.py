@@ -1447,26 +1447,57 @@ _WORKSPACE_TEXT = {
     "Use this PC’s copy": ("이 PC의 파일 사용", "使用本机副本", "使用本機副本"),
     "View Drive copy": ("Drive 파일 보기", "查看云端副本", "檢視雲端副本"),
     "Disconnect this PC": ("이 PC 연결 해제", "断开此电脑的连接", "中斷此電腦的連線"),
-    "Save your edits before syncing items.csv.": ("동기화 전에 변경 사항을 저장하세요.", "请先保存更改再同步。", "請先儲存變更再同步。"),
-    "This PC and Drive already match.": ("이 PC와 Drive 파일이 일치합니다.", "此电脑和云端文件已一致。", "此電腦和雲端檔案已相同。"),
+    "Save & sync": ("저장 및 동기화", "保存并同步", "儲存並同步"),
+    "Save on this PC": ("이 PC에만 저장", "仅保存在本机", "僅儲存在這台電腦"),
+    "Save & sync ({count} merges queued)": ("저장 및 동기화 (병합 대기 {count}건)", "保存并同步（{count} 项待合并）", "儲存並同步（{count} 項待合併）"),
+    "Use Save & sync to include your edits.": ("편집 내용도 반영하려면 저장 및 동기화를 누르세요.", "请点击“保存并同步”以包含本次修改。", "請按「儲存並同步」以包含本次修改。"),
+    "Save to keep this hint.": ("추천 내용을 유지하려면 저장하세요.", "保存后即可保留此建议。", "儲存後即可保留此建議。"),
+    "Saved on this PC only. Click Sync items.csv before switching PCs.": (
+        "이 PC에만 저장했습니다. 다른 PC로 옮기기 전에 items.csv 동기화를 누르세요.",
+        "仅保存在本机。换电脑前请点击“同步 items.csv”。", "僅儲存在這台電腦。換電腦前請按「同步 items.csv」。"),
+    "Saved on this PC. Drive sync unconfirmed.": (
+        "이 PC에 저장했습니다. Drive 동기화는 확인되지 않았습니다.", "已保存在本机。尚未确认云端同步。", "已儲存在這台電腦。尚未確認雲端同步。"),
+    "Saved on this PC. Drive is unchanged.": (
+        "이 PC에 저장했습니다. Drive 파일은 그대로입니다.", "已保存在本机。云端文件未更改。", "已儲存在這台電腦。雲端檔案未變更。"),
+    "Items changed in another window. Nothing saved. Check the latest copy before editing again.": (
+        "다른 창에서 상품이 변경되어 저장하지 않았습니다. 최신 파일을 확인한 후 다시 편집하세요.",
+        "其他窗口已修改商品，本次未保存。请核对最新版本后再编辑。", "其他視窗已修改商品，本次未儲存。請核對最新版本後再編輯。"),
+    "Backup failed. Nothing saved or synced. Check the backups folder.": (
+        "백업에 실패해 저장하거나 동기화하지 않았습니다. 백업 폴더를 확인하세요.",
+        "备份失败，未保存或同步。请检查备份文件夹。", "備份失敗，未儲存或同步。請檢查備份資料夾。"),
+    "Could not reach Google Drive. Check your connection and sync again.": (
+        "Google Drive에 연결할 수 없습니다. 연결을 확인하고 다시 동기화하세요.",
+        "无法连接 Google 云端硬盘。请检查网络后重新同步。", "無法連線至 Google 雲端硬碟。請檢查網路後重新同步。"),
+    "Saved {file} on this PC and Drive": ("{file} 파일을 이 PC와 Drive에 저장했습니다", "已将 {file} 保存到本机和云端", "已將 {file} 儲存至這台電腦和雲端"),
+    "Downloaded {file} from Drive": ("Drive에서 {file} 파일을 받았습니다", "已从云端下载 {file}", "已從雲端下載 {file}"),
+    "{file} already matches Drive": ("{file} 파일이 Drive와 일치합니다", "{file} 与云端一致", "{file} 與雲端一致"),
+    "Drive version": ("Drive 버전", "云端版本", "雲端版本"),
+    "Checked": ("확인 시각", "检查时间", "檢查時間"),
+    "{count} added": ("{count}개 추가", "新增 {count} 项", "新增 {count} 項"),
+    "{count} updated": ("{count}개 수정", "更新 {count} 项", "更新 {count} 項"),
+    "{count} removed": ("{count}개 삭제", "删除 {count} 项", "刪除 {count} 項"),
+    "No item edits": ("상품 변경 없음", "商品无变更", "商品無變更"),
+    "Backup saved": ("백업 저장됨", "已备份", "已備份"),
+    "Recent transfers on this PC": ("이 PC의 최근 전송 내역", "本机最近的传输记录", "這台電腦最近的傳輸記錄"),
+    "Dismiss": ("닫기", "关闭", "關閉"),
+    "On the next PC, click Sync items.csv before you start.": (
+        "다음 PC에서 작업을 시작하기 전에 items.csv 동기화를 누르세요.", "在下一台电脑上开始工作前，点击“同步 items.csv”。", "在下一台電腦開始工作前，按「同步 items.csv」。"),
+    "Ready to work here. Save & sync after editing.": (
+        "이 PC에서 작업할 수 있습니다. 편집 후 저장 및 동기화를 누르세요.", "可以开始工作了。编辑后请点击“保存并同步”。", "可以開始工作了。編輯後請按「儲存並同步」。"),
     "Google Drive disconnected on this PC.": ("이 PC에서 Drive 연결을 해제했습니다.", "已断开此电脑的云端连接。", "已中斷此電腦的雲端連線。"),
     "Drive connected. Sync to compare both copies.": ("Drive가 연결되었습니다. 동기화하여 두 파일을 비교하세요.", "已连接。同步以比较两份文件。", "已連結。同步以比較兩份檔案。"),
-    "Updated this PC from Drive. The previous local copy was backed up.": (
-        "기존 파일을 백업하고 Drive에서 이 PC를 업데이트했습니다.", "已备份本机原文件并从云端更新。", "已備份本機原始檔案並從雲端更新。"),
-    "Saved items.csv to Drive. The previous Drive copy was backed up.": (
-        "기존 Drive 파일을 백업하고 items.csv를 저장했습니다.", "已备份云端原文件并上传 items.csv。", "已備份雲端原始檔案並上傳 items.csv。"),
     "Disconnect this PC? Both copies of items.csv will stay in place.": (
         "이 PC의 연결을 해제할까요? 두 파일은 그대로 유지됩니다.", "断开此电脑的连接？两份文件均会保留。", "中斷此電腦的連線？兩份檔案均會保留。"),
     "Back up this PC and replace its items.csv with the Drive copy?": (
         "이 PC의 items.csv를 백업한 다음 Drive 파일로 바꿀까요?", "备份本机 items.csv 并用云端副本替换？", "備份本機 items.csv 並用雲端副本取代？"),
     "Back up the shared file and replace it for everyone using Drive?": (
         "공유 파일을 백업한 다음 모든 사용자의 공유 파일을 교체할까요?", "备份并替换所有人使用的云端共享文件？", "備份並取代所有人使用的雲端共用檔案？"),
-    "Nothing was replaced. Compare both copies before choosing one. Your choice replaces the other copy after a backup.": (
-        "아직 변경되지 않았습니다. 비교 후 하나를 선택하세요. 다른 파일은 백업한 다음 교체합니다.",
-        "尚未替换。请先比较再选择，另一份文件会在备份后被替换。", "尚未取代。請先比較再選擇，另一份檔案會在備份後被取代。"),
-    "Sync before you start and after you finish. If both copies changed, you choose which to keep.": (
-        "작업 전후에 동기화하세요. 두 파일 모두 변경되었다면 유지할 파일을 선택하세요.",
-        "工作前后同步。若两份文件均已更改，请选择保留哪份。", "工作前後同步。若兩份檔案均已變更，請選擇保留哪份。"),
+    "Choosing one file replaces the other after a backup. If you need edits from both, cancel and compare them first.": (
+        "한 파일을 선택하면 나머지 파일은 백업 후 교체됩니다. 양쪽 변경이 모두 필요하면 취소한 후 먼저 비교하세요.",
+        "选择一份会在备份后替换另一份。如需保留两边的修改，请先取消并比较。", "選擇一份會在備份後取代另一份。如需保留兩邊的修改，請先取消並比較。"),
+    "Sync before you start. Use Save & sync for edits, or sync again after processing batches.": (
+        "먼저 동기화하세요. 편집 후 저장 및 동기화를 누르세요. 배치 처리 후에도 다시 동기화하세요.",
+        "开始前先同步。编辑后点击“保存并同步”，处理批次后请再次同步。", "開始前先同步。編輯後按「儲存並同步」，處理批次後請再次同步。"),
     "Sign in with your own account and select the shared items.csv. Connecting leaves both copies unchanged.": (
         "본인 계정으로 로그인하고 공유된 items.csv를 선택하세요. 연결해도 파일은 변경되지 않습니다.",
         "用自己的账号登录，选择共享的 items.csv。连接时不会更改文件。", "用自己的帳戶登入，選擇共用的 items.csv。連結時不會變更檔案。"),
@@ -1741,7 +1772,7 @@ _WORKSPACE_TEXT = {
         "点击列标题排序。拖动可调整顺序或宽度。",
         "點選欄標題排序。拖曳可調整順序或寬度。",
     ),
-    "Save Changes approves visible items. Filtered-out items stay in review.": (
+    "Saving approves visible items. Filtered-out items stay in review.": (
         "변경 사항을 저장하면 표시된 상품만 승인됩니다. 숨겨진 상품은 검토 대기 상태로 남습니다.",
         "保存更改仅核准当前显示的商品。被筛除的商品仍待核对。",
         "儲存變更僅核准目前顯示的商品。篩除的商品仍待核對。",

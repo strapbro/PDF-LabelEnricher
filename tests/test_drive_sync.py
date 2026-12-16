@@ -30,6 +30,8 @@ class FakeDrive:
         self.tokens = []
         self.grants = []
         self.change_on_update = False
+        self.title = "items.csv"
+        self.modified = "2026-12-16T04:00:00Z"
 
     def request(self, host, path, *, method="GET", body=None, headers=None):
         if host == "oauth2.googleapis.com":
@@ -52,12 +54,13 @@ class FakeDrive:
                 raise DriveError("The Drive file changed during sync.")
             self.writes += 1
             self.data = body
+            self.modified = "2026-12-17T01:23:45Z"
         if "alt=media" in path:
             return self.data
         return json.dumps({"sha256Checksum": hashlib.sha256(self.data).hexdigest(),
-                           "etag": self.etag(), "title": "items.csv", "fileSize": str(len(self.data)),
+                           "etag": self.etag(), "title": self.title, "fileSize": str(len(self.data)),
                            "capabilities": {"canEdit": self.editable}, "mimeType": "text/csv",
-                           "modifiedDate": "2026-12-16T04:00:00Z"}).encode()
+                           "modifiedDate": self.modified}).encode()
 
     def etag(self):
         return '"' + hashlib.sha256(self.data).hexdigest() + '"'
@@ -124,6 +127,50 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(a.db.csv_path.read_bytes(), HOME)
         self.assertEqual(a.sync("drive", a.sync()["snapshot"])["action"], "drive")
         self.assertEqual(a.db.csv_path.read_bytes(), WORK)
+
+    def test_receipt_counts_changes_on_the_receiving_side_and_uses_new_drive_time(self):
+        self.cloud.data = b"amazon_sku,walmart_sku,ebay_item_number,location,last_seen\nA,,,1,old\n,W,,2,old\n,,E,3,old\n"
+        home = self.connect(data=self.cloud.data)
+        work = self.connect("work", self.cloud.data)
+        self.cloud.title = "New name.csv"
+        home.db.csv_path.write_bytes(
+            b"amazon_sku,walmart_sku,ebay_item_number,location,last_seen\n"
+            b",,E,3,new\n,W,,4,old\nB,,,5,today\nC,,,6,today\n")
+        for sync, direction in [(home, "local"), (work, "drive")]:
+            key = sync.sync()["receipt"]
+            self.assertIsNone(sync.take_receipt("wrong-key"))
+            receipt = sync.take_receipt(key)
+            self.assertIsNone(sync.take_receipt(key))
+            self.assertEqual(receipt["action"], direction)
+            self.assertEqual(receipt["title"], self.cloud.title)
+            self.assertEqual(receipt["modified"], "2026-12-17T01:23:45Z")
+            self.assertEqual(receipt["changes"], {"added": 2, "updated": 1, "removed": 1})
+            self.assertEqual(DriveSync(sync.db, sync.path).details(), (self.cloud.title, [receipt]))
+            match = sync.take_receipt(sync.sync()["receipt"])
+            self.assertEqual(match["action"], "equal")
+            self.assertIsNone(match["changes"])
+            self.assertEqual(sync.details()[1], [receipt])
+
+    def test_history_is_bounded_and_does_not_record_failures_or_store_item_details(self):
+        sync = self.connect()
+        for i in range(7):
+            self.cloud.data = ORIGINAL.replace(b",A", f",PRIVATE-{i}".encode())
+            sync.sync()
+        history = sync.details()[1]
+        self.assertEqual(len(history), 5)
+        self.assertNotIn("PRIVATE-", json.dumps(history))
+        self.assertNotIn("SKU-1", json.dumps(history))
+        sync.db.csv_path.write_bytes(HOME)
+        with self.assertRaises(DriveError):
+            sync.sync(expected_local=hashlib.sha256(WORK).hexdigest())
+        self.cloud.change_on_update = True
+        with self.assertRaises(DriveError):
+            sync.sync()
+        self.assertEqual(sync.details()[1], history)
+        self.assertTrue(sync.sync()["conflict"])
+        self.assertEqual(sync.details()[1], history)
+        sync.disconnect()
+        self.assertFalse(sync.path.exists())
 
     def test_both_changed_stops_until_review_and_backs_up_overwritten_drive_copy(self):
         a = self.connect()
@@ -229,6 +276,32 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.cloud.writes, 0)
         self.assertEqual(a.sync("drive", prompt["snapshot"])["action"], "drive")
         self.assertEqual(a.db.csv_path.read_bytes(), ORIGINAL)
+
+    def test_zero_byte_file_does_not_claim_a_backup(self):
+        sync = self.connect(data=b"")
+        result = sync.sync("drive", sync.sync()["snapshot"])
+        receipt = sync.take_receipt(result["receipt"])
+        self.assertFalse(receipt["backed_up"])
+        self.assertEqual(receipt["changes"]["added"], 1)
+        self.assertEqual(sync.db.csv_path.read_bytes(), ORIGINAL)
+
+    def test_restore_previous_drive_file_then_sync_it_back_to_another_pc(self):
+        home, work = self.connect(), self.connect("work")
+        home.db.csv_path.write_bytes(HOME)
+        home.sync()
+        work.sync()
+        self.assertEqual(work.db.csv_path.read_bytes(), HOME)
+        previous = next(home.db.backups_dir.glob("items_drive_*.csv"))
+        with previous.open("rb") as source:
+            undo = home.db.replace_from_upload(source)
+        self.assertEqual(undo.read_bytes(), HOME)
+        self.assertEqual(home.db.csv_path.read_bytes(), ORIGINAL)
+        self.assertEqual(self.cloud.data, HOME)
+        self.assertEqual(home.sync()["action"], "local")
+        self.assertEqual(work.sync()["action"], "drive")
+        self.assertEqual(self.cloud.data, ORIGINAL)
+        self.assertEqual(work.db.csv_path.read_bytes(), ORIGINAL)
+        self.assertEqual(work.sync()["action"], "equal")
 
     def test_expired_callback_and_missing_permission_do_not_replace_connection(self):
         a = self.connect()

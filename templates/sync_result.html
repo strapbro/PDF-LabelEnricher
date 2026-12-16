@@ -1,0 +1,29 @@
+{% macro stamp(value) -%}
+<time datetime="{{ value }}" data-sync-time>{{ value }}</time>
+{%- endmacro %}
+
+{% macro summary(entry, history=false) %}
+  <div class="sync-line">
+    {% if entry.action == "local" %}
+      <strong>{{ tr("Saved {file} on this PC and Drive", file=entry.title) }}</strong>
+      {{ stamp(entry.completed if history else entry.modified or entry.completed) }}
+    {% elif entry.action == "drive" %}
+      <strong>{{ tr("Downloaded {file} from Drive", file=entry.title) }}</strong>
+      {% if entry.modified and not history %}<span>{{ tr("Drive version") }} · {{ stamp(entry.modified) }}</span>
+      {% else %}{{ stamp(entry.completed) }}{% endif %}
+    {% else %}
+      <strong>{{ tr("{file} already matches Drive", file=entry.title) }}</strong>
+      <span>{{ tr("Checked") }} · {{ stamp(entry.completed) }}</span>
+    {% endif %}
+  </div>
+  {% if entry.action != "equal" %}
+    <div class="sync-counts">
+      {% if entry.changes %}
+        {% for key, label in [('added','{count} added'), ('updated','{count} updated'), ('removed','{count} removed')] if entry.changes[key] %}
+          <span>{{ tr(label, count=entry.changes[key]) }}</span>
+        {% else %}<span>{{ tr("No item edits") }}</span>{% endfor %}
+      {% endif %}
+      {% if entry.backed_up %}<span class="backup-saved">{{ tr("Backup saved") }}</span>{% endif %}
+    </div>
+  {% endif %}
+{% endmacro %}

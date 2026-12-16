@@ -11,13 +11,15 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
-from urllib.parse import urlencode, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import fitz
 from starlette.requests import Request
 
 from app import ui_server as ui
+from app import drive_sync
 from app.batch_manager import BatchManager
+from test_drive_sync import CLIENT, CALLBACK, FakeDrive
 from test_label_inputs import ID1, bulk_zip, label_pdf, order, settings_for, write_orders
 from test_walmart_and_duplicates import walmart_report
 
@@ -317,9 +319,116 @@ class WorkspaceTests(unittest.TestCase):
             req = request("/items/drive/sync")
             req.scope.update(server=("127.0.0.1", 8080), headers=[
                 (b"host", b"127.0.0.1:8080"), (b"origin", b"http://127.0.0.1:8080")])
-            drive.sync.return_value = {"action": "equal"}
+            drive.sync.return_value = {"action": "equal", "receipt": "test"}
             self.assert_redirect(action(req, "sync", None, "", "", "dashboard"), "/")
             drive.sync.assert_called_once_with("", "")
+
+    def link_drive(self):
+        self.seed_review()
+        self.cloud = FakeDrive()
+        self.cloud.data = self.db.csv_path.read_bytes()
+        self.enterContext(patch.object(drive_sync, "_request", self.cloud.request))
+        if os.name != "nt":
+            self.enterContext(patch.object(drive_sync, "_protect", lambda data, **_: data))
+        sync = drive_sync.DriveSync(self.db, self.root / "sync.bin")
+        self.enterContext(patch.object(ui, "drive", sync))
+        _, state = sync.begin(CLIENT, CALLBACK)
+        sync.finish(state, state, "test", "shared")
+
+    def edit_form(self, page="items", *, sync=True):
+        path = "/items/review" if page == "review" else "/items"
+        context = endpoint(path)(request(path)).context
+        form = {"items_version": context["items_version"], "source_page": page,
+                "row_0_row_key": context["rows"][0]["_row_key"], "row_0_location": "Bin 4"}
+        if sync:
+            form["save_action"] = "sync"
+        return form
+
+    def submit_edits(self, form, origin=b"http://127.0.0.1:8080"):
+        req = request("/items/save", form)
+        req.scope.update(server=("127.0.0.1", 8080))
+        req.scope["headers"].extend([(b"host", b"127.0.0.1:8080"), (b"origin", origin)])
+        return asyncio.run(endpoint("/items/save")(req))
+
+    def test_save_and_sync_displays_one_receipt_and_keeps_backup_and_history(self):
+        self.link_drive()
+        original = self.cloud.data
+        self.cloud.title = "Team <Q>.csv"
+        response = self.submit_edits(self.edit_form())
+        self.assert_redirect(response, "/items")
+        self.assertEqual(self.cloud.writes, 1)
+        self.assertIn(b"Bin 4", self.cloud.data)
+        self.assertEqual(self.db.csv_path.read_bytes(), self.cloud.data)
+        self.assertEqual([f.read_bytes() for f in self.db.backups_dir.glob("*.csv")], [original, original])
+        url = urlparse(response.headers["location"])
+        self.assertNotIn("Team", url.query)
+        req = request(url.path)
+        req.scope["query_string"] = url.query.encode()
+        body = endpoint(url.path)(req).body.decode()
+        self.assertIn("Saved Team &lt;Q&gt;.csv on this PC and Drive", body)
+        self.assertIn("Backup saved", body)
+        self.assertIn("1 updated", body)
+        self.assertIn(self.cloud.modified, body)
+        self.assertIn("On the next PC", body)
+        self.assertNotIn('class="sync-receipt"', endpoint(url.path)(req).body.decode())
+        for lang in ("en", "ko", "zh_cn", "zh_tw"):
+            self.settings.config["ui"]["language_mode"] = lang
+            history = endpoint("/items/drive")(request("/items/drive")).body.decode()
+            self.assertIn('class="sync-history"', history)
+            self.assertIn(ui.drive.details()[1][0]["completed"], history)
+            self.assertIn("Team &lt;Q&gt;.csv", history)
+            self.assertNotIn("mock-client", history)
+            if lang != "en":
+                self.assertNotIn("1 updated", history)
+
+    def test_save_and_sync_handles_offline_and_retains_local_only_button(self):
+        self.link_drive()
+        with patch.object(drive_sync, "_request", side_effect=drive_sync.DriveError("Offline")):
+            response = self.submit_edits(self.edit_form())
+        self.assert_redirect(response, "/items/drive")
+        msg = parse_qs(urlparse(response.headers["location"]).query)["msg"][0]
+        self.assertIn("Saved on this PC. Drive sync unconfirmed.", msg)
+        self.assertEqual(self.db.load_rows()[0]["location"], "Bin 4")
+        self.assertEqual(ui.drive.details()[1], [])
+        response = self.submit_edits({**self.edit_form(sync=False), "row_0_location": "Local"})
+        self.assert_redirect(response, "/items")
+        self.assertIn("Saved on this PC only", parse_qs(urlparse(response.headers["location"]).query)["msg"][0])
+        self.assertEqual(self.db.load_rows()[0]["location"], "Local")
+        self.assertEqual(self.cloud.writes, 0)
+
+    def test_save_and_sync_blocks_foreign_requests_backup_failure_and_stale_forms(self):
+        self.link_drive()
+        form = self.edit_form()
+        self.assert_redirect(self.submit_edits(form, b"https://example.invalid"), "/items/drive")
+        with patch.object(self.db, "create_backup_now", return_value=None):
+            self.assert_redirect(self.submit_edits(form), "/items")
+        self.assertEqual(self.db.csv_path.read_bytes(), self.cloud.data)
+        self.db.save_rows([dict(amazon_sku="other", location="New")])
+        self.assert_redirect(self.submit_edits(form), "/items")
+        self.assertEqual(self.db.load_rows()[0]["location"], "New")
+        self.assertEqual(self.cloud.writes, 0)
+
+    def test_save_and_sync_conflict_saves_locally_and_waits_for_review(self):
+        self.link_drive()
+        self.cloud.data = self.cloud.data.replace(b"Blue", b"Green")
+        response = self.submit_edits(self.edit_form())
+        self.assertTrue(response.context["comparison"]["conflict"])
+        self.assertIn("Saved on this PC. Drive is unchanged.", response.body.decode())
+        self.assertEqual(self.db.load_rows()[0]["location"], "Bin 4")
+        self.assertEqual(self.cloud.writes, 0)
+        self.assertIn(b"Green", self.cloud.data)
+        self.assertNotIn(b"Green", self.db.csv_path.read_bytes())
+
+    def test_review_sync_preserves_filters_and_checks_unprocessed_queue(self):
+        self.link_drive()
+        form = self.edit_form("review")
+        form.update(row_1_row_key=ui._rows_with_keys(self.db.load_rows())[1]["_row_key"], row_1_keep_review="1")
+        self.assert_redirect(self.submit_edits(form), "/items/review")
+        self.assertEqual(self.db.auto_added_review_count(), 1)
+        self.manager._save_unresolved_queue([{"label_pdf": "missing.pdf"}])
+        self.assert_redirect(self.submit_edits(self.edit_form("review")), "/unprocessed")
+        self.assertEqual(self.db.auto_added_review_count(), 0)
+        self.assertEqual(self.cloud.writes, 2)
 
     def test_invalid_or_unbacked_transfer_leaves_original_bytes_intact(self):
         self.seed_review()

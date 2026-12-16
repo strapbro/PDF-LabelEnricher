@@ -4,7 +4,8 @@
 <section class="card drive-setup">
   {% if comparison %}
     <h2>{{ tr("Both copies changed") if comparison.conflict else tr("Choose your starting copy") }}</h2>
-    <p>{{ tr("Nothing was replaced. Compare both copies before choosing one. Your choice replaces the other copy after a backup.") }}</p>
+    {% if saved_here %}<p class="success">{{ tr("Saved on this PC. Drive is unchanged.") }}</p>{% endif %}
+    <p>{{ tr("Choosing one file replaces the other after a backup. If you need edits from both, cancel and compare them first.") }}</p>
     <div class="drive-copies">
       {% for key, label, name, count, modified, action, warning in [
         ('drive', 'Google Drive', comparison.title, comparison.drive_count, comparison.drive_time,
@@ -15,7 +16,8 @@
         <form class="items-flow-box" method="post" action="/items/drive/sync" data-confirm="{{ tr(warning) }}">
           <h3>{{ tr(label) }}</h3>
           <p>{{ name }} · {{ tr("{count} items", count=count) }}</p>
-          <p class="muted"><time datetime="{{ modified }}">{{ modified }}</time></p>
+          <p class="muted"><time data-sync-time datetime="{{ modified }}">{{ modified }}</time></p>
+          <input type="hidden" name="back" value="{{ back|default('items') }}">
           <input type="hidden" name="choice" value="{{ key }}">
           <input type="hidden" name="snapshot" value="{{ comparison.snapshot }}">
           <button class="btn" type="submit" {% if not count %}disabled{% endif %}>{{ tr(action) }}</button>
@@ -27,19 +29,20 @@
       <a class="btn" href="/items/export">{{ tr("Download items.csv") }}</a>
       <a class="btn" target="_blank" rel="noreferrer" href="https://drive.google.com/open?id={{ comparison.file_id }}">{{ tr("View Drive copy") }}{{ icon("external", 15) }}</a>
     </div>
-    <script>
-      document.querySelectorAll('time[datetime]').forEach(el => {
-        const date = new Date(el.dateTime);
-        if (!isNaN(date)) el.textContent = date.toLocaleString();
-      });
-    </script>
   {% else %}
     {% if drive_connected %}
       <div class="section-head">
         <h2>{{ tr("Google Drive") }}{% if drive_title %} · {{ drive_title }}{% endif %}</h2>
         {% include "sync_button.html" %}
       </div>
-      <p>{{ tr("Sync before you start and after you finish. If both copies changed, you choose which to keep.") }}</p>
+      <p>{{ tr("Sync before you start. Use Save & sync for edits, or sync again after processing batches.") }}</p>
+      {% if drive_history %}
+      {% from "sync_result.html" import summary with context %}
+      <details class="sync-history">
+        <summary>{{ tr("Recent transfers on this PC") }}{{ icon("down", 15) }}</summary>
+        {% for transfer in drive_history %}<div>{{ summary(transfer, history=true) }}</div>{% endfor %}
+      </details>
+      {% endif %}
       <form method="post" action="/items/drive/disconnect" data-confirm="{{ tr('Disconnect this PC? Both copies of items.csv will stay in place.') }}">
         <button class="btn btn-sm" type="submit">{{ tr("Disconnect this PC") }}</button>
       </form>
