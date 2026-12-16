@@ -19,8 +19,8 @@
     <div class="actions">
       <button class="btn" id="saveCopyBtn" type="button" hidden>{{ icon('folder',16) }}{{ tr("Save a copy…") }}</button>
       <a class="btn" href="/items/export">{{ icon("download",16) }}{{ tr("Download items.csv") }}</a>
-      {% if drive_connected %}{% include "sync_button.html" %}
-      {% else %}
+      {% if drive_connected and page_mode == 'review' %}{% include "sync_button.html" %}
+      {% elif not drive_connected %}
       <button id="openSharedSheetLink" class="btn" type="button">{{ tr("Open Drive Link") }}{{ icon('external',15) }}</button>
       <a href="/items/drive" class="btn btn-open drive-setup-link">{{ icon("refresh",16) }}{{ tr("Connect Google Drive") }}</a>{% endif %}
     </div>
@@ -136,9 +136,17 @@
     <button id="itemsFilterClear" class="btn" type="button">{{ tr("Clear Filter") }}</button>
     <button id="itemsWidthToggle" class="btn" type="button">{{ tr("Wide View") }}</button>
     <a class="btn btn-open" href="{{ '/items' if page_mode == 'review' else '/items/review' }}">{{ tr('Item Database' if page_mode == 'review' else 'Items Needing Review') }}</a>
+    {% if drive_connected %}
+    <div class="actions item-saves">
+      <button form="itemsSaveForm" id="saveLocalBtn" class="btn" type="submit" {% if not rows %}disabled{% endif %}>{{ tr("Save on this PC") }}</button>
+      <button form="itemsSaveForm" id="saveChangesBtn" class="btn btn-primary" type="submit" name="save_action" value="sync" {% if not rows %}disabled{% endif %}>{{ tr("Save & sync") }}</button>
+      {% if page_mode == 'items' %}{% include "sync_button.html" %}{% endif %}
+    </div>
+    {% else %}
     <button form="itemsSaveForm" id="saveChangesBtn" class="btn save-btn {{ 'btn-primary' if page_mode == 'review' else 'btn-secondary save-passive' }}" type="submit">{{ tr("Save Changes") }}</button>
+    {% endif %}
   </div>
-  {% if page_mode == "review" and rows %}<div class="notice"><strong id="visibleReviewCount" aria-live="polite">{{ rows|length }} / {{ rows|length }}</strong> {{ tr("Save Changes approves visible items. Filtered-out items stay in review.") }}</div>{% endif %}
+  {% if page_mode == "review" and rows %}<div class="notice"><strong id="visibleReviewCount" aria-live="polite">{{ rows|length }} / {{ rows|length }}</strong> {{ tr("Saving approves visible items. Filtered-out items stay in review.") }}</div>{% endif %}
   <div class="review-bar">
     <span class="muted">{{ tr("Click a heading to sort. Drag to reorder or resize.") }}</span>
     <form id="clearNeedsReviewFormInline" action="/items/clear-needs-review" method="post">
@@ -150,6 +158,7 @@
   {% if page_mode == 'review' and not rows %}<div class="empty">{{ icon('check') }}{{ tr("No items need review.") }} <a href="/">{{ tr("Back to Dashboard") }}</a></div>{% endif %}
   <form id="itemsSaveForm" action="/items/save" method="post">
     <input type="hidden" name="source_page" value="{{ page_mode or 'items' }}">
+    {% if items_version %}<input type="hidden" name="items_version" value="{{ items_version }}">{% endif %}
     <div class="items-table-wrap" tabindex="0">
       <table id="itemsTable" class="items-table mode-compact">
         <thead>
@@ -246,6 +255,8 @@
   const widthBtn = document.getElementById('itemsWidthToggle');
   const itemsSaveForm = document.getElementById('itemsSaveForm');
   const saveBtn = document.getElementById('saveChangesBtn');
+  const syncOnly = document.querySelector('.items-controls .drive-sync');
+  if (syncOnly) saveBtn.hidden = true;
   const itemsReplaceForm = document.getElementById('itemsReplaceForm');
   const itemsReplaceInput = document.getElementById('itemsReplaceInput');
   const itemsReplaceDropzone = document.getElementById('itemsReplaceDropzone');
@@ -267,7 +278,7 @@
   function requireSavedItems(event) {
     if (!isDirty) return;
     event.preventDefault();
-    copyStatus.textContent = {{ tr("Save your edits before syncing items.csv.")|tojson }};
+    copyStatus.textContent = {{ tr("Use Save & sync to include your edits.")|tojson }};
     saveBtn.focus();
   }
   document.querySelector('.drive-sync')?.addEventListener('submit', requireSavedItems);
@@ -308,8 +319,8 @@
     confirmDeleteRow: {{ tr("Mark this row for deletion when you save?")|tojson }},
     mergeIdleNote: {{ tr("Choose a row to merge on save.")|tojson }},
     mergeQueuedNote: {{ tr("Merges on save.")|tojson }},
-    saveChangesBase: {{ tr("Save Changes")|tojson }},
-    saveChangesQueued: {{ tr("Save Changes ({count} merges queued)", count="__COUNT__")|tojson }},
+    saveChangesBase: saveBtn.textContent,
+    saveChangesQueued: {{ tr("Save & sync ({count} merges queued)" if drive_connected else "Save Changes ({count} merges queued)", count="__COUNT__")|tojson }},
     confirmQueuedMerges: {{ tr("Save changes and apply {count} queued merge(s)?", count="__COUNT__")|tojson }},
     platformAmazon: {{ tr("Amazon")|tojson }},
     platformEbay: {{ tr("eBay")|tojson }},
@@ -317,7 +328,7 @@
     chooseReplacementFirst: {{ tr("Choose an items.csv replacement file first.")|tojson }},
     noNewHintFields: {{ tr("Hint matched, but there was nothing new to fill in")|tojson }},
     hintAppliedTitle: {{ tr("Hint Applied")|tojson }},
-    hintAppliedSub: {{ tr("Filled this row locally. Press Save Changes when you are ready.")|tojson }},
+    hintAppliedSub: {{ tr("Save to keep this hint.")|tojson }},
     undoHint: {{ tr("Undo")|tojson }},
     openFolderFailed: {{ tr("Could not open folder from app")|tojson }},
   };
@@ -333,7 +344,12 @@
   function markDirty() {
     isDirty = true;
     copyStatus.textContent = '';
-    if (saveBtn) {
+    document.querySelector('.sync-receipt')?.remove();
+    if (syncOnly) {
+      syncOnly.hidden = true;
+      saveBtn.hidden = false;
+    }
+    if (saveBtn.name !== 'save_action') {
       saveBtn.classList.remove('btn-secondary', 'save-passive');
       saveBtn.classList.add('btn-success');
     }
@@ -707,17 +723,20 @@
 
   });
 
+  let confirmedMerges = false;
   itemsSaveForm?.addEventListener('submit', async (e) => {
     itemsSaveForm.querySelectorAll('.keep-review').forEach(input => {
       input.disabled = input.closest('tr').style.display !== 'none';
       input.value = '1';
     });
     const queuedCount = updatePendingMergeState();
-    if (queuedCount <= 0) return;
+    if (queuedCount <= 0 || confirmedMerges) return;
     e.preventDefault();
     const ok = await window.showAppConfirm(fmt(T.confirmQueuedMerges, { count: queuedCount }));
     if (!ok) return;
-    itemsSaveForm.submit();
+    confirmedMerges = true;
+    try { itemsSaveForm.requestSubmit(e.submitter || saveBtn); }
+    finally { confirmedMerges = false; }
   });
 
   updatePendingMergeState();

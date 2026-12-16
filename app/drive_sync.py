@@ -13,12 +13,12 @@ import secrets
 import tempfile
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from http.client import HTTPSConnection, HTTPException
 from pathlib import Path
 from urllib.parse import urlencode
 
-from .item_db import ItemDB
+from .item_db import ItemDB, item_changes
 
 SCOPE = "https://www.googleapis.com/auth/drive.file"
 MAX_BYTES = 5 * 1024 * 1024  # Drive simple media upload limit
@@ -105,14 +105,16 @@ class DriveFile:
             raise DriveError("Drive could not verify the file contents. Wait for the upload and try again.")
         return meta, content
 
-    def update(self, content: bytes, etag: str) -> None:
+    def update(self, content: bytes, etag: str) -> dict:
         params = urlencode({"uploadType": "media", "supportsAllDrives": "true", "newRevision": "true",
-                            "fields": "sha256Checksum"})
+                            "fields": "sha256Checksum,modifiedDate,title"})
         response = _request("www.googleapis.com", "/upload" + self.path + "?" + params,
                             method="PUT", body=content,
                             headers={**self.headers, "Content-Type": "text/csv", "If-Match": etag})
-        if json.loads(response).get("sha256Checksum") != hashlib.sha256(content).hexdigest():
+        saved = json.loads(response)
+        if saved.get("sha256Checksum") != hashlib.sha256(content).hexdigest():
             raise DriveError("Drive did not confirm the saved copy. Sync again to check both copies.")
+        return saved
 
 
 class DriveSync:
@@ -123,6 +125,7 @@ class DriveSync:
         self.path = state_path or directory / f"drive-{identity}.bin"
         self.lock = threading.Lock()
         self.pending = None
+        self._receipt = None
 
     def _save(self, state: dict) -> None:
         protected = _protect(json.dumps(state).encode())
@@ -139,9 +142,23 @@ class DriveSync:
     def title(self) -> str:
         return self._load()["title"]
 
+    def details(self) -> tuple[str, list[dict]]:
+        state = self._load()
+        return state["title"], state.get("transfers", [])
+
+    def take_receipt(self, key: str) -> dict | None:
+        # Only the redirect following a successful sync can display its confirmation.
+        with self.lock:
+            if self._receipt and key == self._receipt[0]:
+                _, receipt = self._receipt
+                self._receipt = None
+                return receipt
+        return None
+
     def disconnect(self) -> None:
         with self.lock:
             self.pending = None
+            self._receipt = None
             self.path.unlink(missing_ok=True)
 
     def begin(self, config: bytes, callback: str) -> tuple[str, str]:
@@ -183,27 +200,31 @@ class DriveSync:
             baseline = meta["sha256Checksum"] if data == local else None
             self._save({**client, "refresh_token": tokens["refresh_token"], "file_id": file_id,
                         "title": meta["title"], "baseline": baseline})
+            self._receipt = None
 
-    def _validate(self, data: bytes) -> int:
+    def _validate(self, data: bytes) -> list[dict[str, str]]:
         if len(data) > MAX_BYTES:
             raise DriveError("The file exceeds 5 MB. Use a manual transfer.")
         with tempfile.TemporaryDirectory(dir=self.db.csv_path.parent) as folder:
             candidate = Path(folder) / "items.csv"
             candidate.write_bytes(data)
             try:
-                return self.db.validate_transfer(candidate, csv_only=True)
+                return self.db.read_transfer_rows(candidate, csv_only=True)
             except (ValueError, csv.Error) as error:
                 raise DriveError("Invalid or empty item file. Choose an exported items.csv. Your data is unchanged.") from error
 
-    def sync(self, choice: str = "", snapshot: str = "") -> dict:
+    def sync(self, choice: str = "", snapshot: str = "", *, expected_local: str = "") -> dict:
         with self.lock:
+            self._receipt = None
             state = self._load()
             local = self.db.csv_path.read_bytes()
+            here = hashlib.sha256(local).hexdigest()
+            if expected_local and here != expected_local:
+                raise DriveError("Items changed on this PC. Save your work and sync again.")
             token = _tokens(state, grant_type="refresh_token", refresh_token=state["refresh_token"])
             remote = DriveFile(state["file_id"], token["access_token"])
             meta, shared = remote.read()
-            drive_count = self._validate(shared)
-            here = hashlib.sha256(local).hexdigest()
+            drive_rows = self._validate(shared)
             there = meta["sha256Checksum"]
             baseline = state["baseline"]
             # A choice applies only to the two copies shown on the comparison page.
@@ -223,21 +244,40 @@ class DriveSync:
                 return {"snapshot": current, "file_id": state["file_id"], "title": meta["title"],
                         "conflict": baseline is not None, "local_time": modified.isoformat(timespec="minutes"),
                         "drive_time": meta.get("modifiedDate", ""), "local_count": len(self.db.load_rows()),
-                        "drive_count": drive_count}
+                        "drive_count": len(drive_rows)}
 
+            changes = None
+            if action == "local":
+                changes = item_changes(drive_rows, self._validate(local))
+            elif action == "drive":
+                # Compare the exact bytes being replaced, including on an empty PC.
+                try:
+                    previous = self.db.read_rows(io.StringIO(local.decode("utf-8-sig"), newline=""))
+                    changes = item_changes(previous, drive_rows)
+                except (ValueError, csv.Error):
+                    pass  # An unreadable local file must not block a valid restore.
             with self.db.write_lock:
                 if self.db.csv_path.read_bytes() != local:
                     raise DriveError("Items changed on this PC. Save your work and sync again.")
+                backup = None
                 if action == "drive":
-                    self.db.replace_from_upload(io.BytesIO(shared))
+                    backup = self.db.replace_from_upload(io.BytesIO(shared))
                 elif action == "local":
-                    self._validate(local)
                     # Keep a separate recoverable copy even if the upload times out.
                     self.db.backups_dir.mkdir(parents=True, exist_ok=True)
                     backup = self.db.backups_dir / datetime.now().strftime("items_drive_%Y%m%d_%H%M%S_%f.csv")
                     with backup.open("xb") as stream:
                         stream.write(shared)
-                    remote.update(local, meta["etag"])
+                    meta = remote.update(local, meta["etag"])
                 state["baseline"] = here if action == "local" else there
+                state["title"] = meta.get("title") or state["title"]
+                receipt = {"action": action, "title": state["title"], "changes": changes,
+                           "backed_up": backup is not None,
+                           "completed": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                           "modified": meta.get("modifiedDate") or ""}
+                if action != "equal":
+                    state["transfers"] = [receipt, *state.get("transfers", [])[:4]]
                 self._save(state)
-            return {"action": action}
+            key = secrets.token_urlsafe(16)
+            self._receipt = (key, receipt)
+            return {"action": action, "receipt": key}

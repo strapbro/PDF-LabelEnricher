@@ -227,6 +227,24 @@ h2 .count { vertical-align: 2px; margin-left: 4px; }
 pre { white-space: pre-wrap; margin: 0; background: var(--subtle); padding: 16px; border-radius: 9px; font-size: 12px; max-height: 360px; overflow: auto; }
 
 /* Item handoff */
+.sync-receipt {
+  display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; margin-bottom: 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow); animation: sync-in .18s ease-out;
+}
+@keyframes sync-in { from { opacity: 0; transform: translateY(-3px); } }
+.sync-mark { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--good); color: var(--ok); }
+.sync-receipt > div { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 16px; }
+.sync-line, .sync-counts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 13px; color: var(--muted); }
+.sync-line strong { font-weight: 650; color: var(--ink); font-size: 15px; overflow-wrap: anywhere; }
+.sync-counts span + span::before { content: '·'; margin-right: 10px; }
+.sync-counts .backup-saved { color: var(--ok); }
+.item-saves { margin-left: auto; }
+.sync-receipt p { flex-basis: 100%; font-size: 13px; }
+.sync-receipt button { color: var(--muted); background: none; border: 0; width: 30px; height: 30px; border-radius: 7px; font-size: 20px; line-height: 1; }
+.sync-receipt button:hover { color: var(--ink); background: var(--subtle); }
+.sync-history { margin-bottom: 16px; }
+.sync-history > div { padding: 10px 0; border-top: 1px solid var(--line); }
 .drive-setup { max-width: 740px; }
 .drive-setup details { padding-top: 16px; }
 .drive-setup details:first-child { padding-top: 0; }

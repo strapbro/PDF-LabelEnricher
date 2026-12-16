@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import hashlib
 import json
 import logging
 import os
@@ -55,6 +56,7 @@ def _ui_context(request: Request) -> dict[str, Any]:
     lang = _current_ui_lang()
     return {
         "drive_connected": drive.path.is_file(),
+        "sync_receipt": drive.take_receipt(request.query_params["sync"]) if request.query_params.get("sync") else None,
         "comic_mode": bool(ui.get("comic_mode", False)),
         "ui_font_mode": str(ui.get("font_mode") or "default"),
         "ui_theme_mode": str(ui.get("theme_mode") or "dark"),
@@ -2037,29 +2039,54 @@ def create_app() -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=str(settings.resource_dir / "static")), name="static")
 
-    def drive_error(error: Exception):
-        if isinstance(error, DriveError):
-            return _redirect_ui("/items/drive", str(error))
-        return _redirect_ui("/items/drive", "Sync could not finish. Check both files and close any open spreadsheets.")
+    def drive_error(error: Exception, *, saved=False):
+        reason = str(error) if isinstance(error, DriveError) else "Sync could not finish. Check both files and close any open spreadsheets."
+        message = _ui(reason)
+        if saved:
+            message = _ui("Saved on this PC. Drive sync unconfirmed.") + " " + message
+        return _redirect_with_message("/items/drive", message)
 
     @app.get("/items/drive", response_class=HTMLResponse)
     def drive_page(request: Request, msg: str = ""):
         title = ""
+        history = []
         if drive.path.is_file():
             try:
-                title = drive.title()
+                title, history = drive.details()
             except (DriveError, OSError, ValueError, KeyError):
                 msg = msg or _ui("Windows could not access the saved sign-in. Reconnect Google Drive.")
         return _templates().TemplateResponse(request=request, name="drive.html", context={
-            "message": msg, "drive_title": title,
+            "message": msg, "drive_title": title, "drive_history": history,
         })
+
+    def local_origin(request: Request) -> str:
+        origin = f"http://127.0.0.1:{request.scope['server'][1]}"
+        return origin if request.headers.get("origin") == origin and str(request.base_url) == origin + "/" else ""
+
+    def sync_items(request: Request, back: str, choice="", snapshot="", *, saved_version="", notes=""):
+        try:
+            result = drive.sync(expected_local=saved_version) if saved_version else drive.sync(choice, snapshot)
+        except (DriveError, OSError, ValueError, KeyError, csv.Error) as error:
+            return drive_error(error, saved=bool(saved_version))
+        if "snapshot" in result:
+            return _templates().TemplateResponse(request=request, name="drive.html",
+                context={"comparison": result, "back": back, "saved_here": bool(saved_version), "message": notes},
+                headers={"Cache-Control": "no-store"})
+        target = {"dashboard": "/", "review": "/items/review"}.get(back, "/items")
+        if back == "review" and saved_version and not _needs_review_count():
+            guard = _queue_guard_redirect([notes])
+            if guard:
+                guard.headers["location"] += "&sync=" + result["receipt"]
+                return guard
+            target = "/"
+        return _redirect_with_message(f"{target}?sync={result['receipt']}", notes)
 
     @app.post("/items/drive/{action}")
     def drive_action(request: Request, action: str, client: UploadFile | None = File(None),
                      choice: str = Form(""), snapshot: str = Form(""), back: str = Form("items")):
         # Only accept a form posted from this exact local app instance.
-        origin = f"http://127.0.0.1:{request.scope['server'][1]}"
-        if request.headers.get("origin") != origin or str(request.base_url) != origin + "/":
+        origin = local_origin(request)
+        if not origin:
             return _redirect_ui("/items/drive", "Open the app from the Windows launcher to use Google Drive.")
         try:
             if action == "connect" and client:
@@ -2072,15 +2099,7 @@ def create_app() -> FastAPI:
                 return _redirect_ui("/items", "Google Drive disconnected on this PC.")
             if action != "sync":
                 return _redirect_ui("/items/drive", "Choose the Desktop app JSON downloaded from Google Cloud.")
-            result = drive.sync(choice, snapshot)
-            if "snapshot" in result:
-                return _templates().TemplateResponse(request=request, name="drive.html",
-                    context={"comparison": result}, headers={"Cache-Control": "no-store"})
-            messages = {"drive": "Updated this PC from Drive. The previous local copy was backed up.",
-                        "local": "Saved items.csv to Drive. The previous Drive copy was backed up.",
-                        "equal": "This PC and Drive already match."}
-            target = {"dashboard": "/", "review": "/items/review"}.get(back, "/items")
-            return _redirect_ui(target, messages[result["action"]])
+            return sync_items(request, back, choice, snapshot)
         except (DriveError, OSError, ValueError, KeyError, csv.Error) as error:
             return drive_error(error)
 
@@ -2584,14 +2603,16 @@ def create_app() -> FastAPI:
                     pass
 
     def render_items(request: Request, msg: str, page_mode: str):
-        rows = item_db.load_rows()
+        with item_db.write_lock:
+            rows = item_db.load_rows()
+            version = hashlib.sha256(item_db.csv_path.read_bytes()).hexdigest() if drive.path.is_file() else ""
         if page_mode == "review":
             rows = [r for r in rows if str(r.get("needs_review", "0")).strip() == "1"]
         rows = _rows_with_keys(rows)
         hints = _load_label_hints()
         hint_matches, merge_candidates = _build_items_assist(rows, hints)
         return _templates().TemplateResponse(request=request, name="items.html", context={
-            "rows": rows, "message": msg, "page_mode": page_mode,
+            "rows": rows, "message": msg, "page_mode": page_mode, "items_version": version,
             "label_hints": hints, "hint_matches": hint_matches, "merge_candidates": merge_candidates,
             "staged_sync": _load_items_sync_stage() if page_mode == "items" else None,
             "items_csv_path": str(settings.items_csv_path),
@@ -2608,35 +2629,51 @@ def create_app() -> FastAPI:
 
     @app.post("/items/save")
     async def items_save(request: Request):
-        form = await request.form()
+        form = dict(await request.form())
+        return await run_in_threadpool(save_items, request, form)
+
+    def save_items(request: Request, form: dict):
         source_page = str(form.get("source_page", "items") or "items").strip().lower()
         target = "/items/review" if source_page == "review" else "/items"
+        sync_after = form.get("save_action") == "sync"
+        if sync_after and not local_origin(request):
+            return _redirect_ui("/items/drive", "Open the app from the Windows launcher to use Google Drive.")
         try:
             if source_page == "review" and not any(k.startswith("row_") for k in form):
                 return _redirect_ui(target, "No items need review.")
-            result = item_db.update_rows_from_form(dict(form))
+            with item_db.write_lock:
+                if sync_after or form.get("items_version"):
+                    current = hashlib.sha256(item_db.csv_path.read_bytes()).hexdigest()
+                    if form.get("items_version") != current:
+                        return _redirect_ui(target, "Items changed in another window. Nothing saved. Check the latest copy before editing again.")
+                if sync_after and not item_db.create_backup_now():
+                    return _redirect_ui(target, "Backup failed. Nothing saved or synced. Check the backups folder.")
+                result = item_db.update_rows_from_form(form)
+                if sync_after:
+                    saved_version = hashlib.sha256(item_db.csv_path.read_bytes()).hexdigest()
             kept = int(result.get("kept", 0))
             deleted = int(result.get("deleted", 0))
             merged = int(result.get("merged", 0))
             skipped_merges = int(result.get("skipped_merges", 0))
+            parts = []
+            if merged:
+                parts.append(_ui("Merged {count} row(s)", count=merged))
+            if skipped_merges:
+                parts.append(_ui("Skipped {count} invalid merge selection(s)", count=skipped_merges))
+            if sync_after:
+                return sync_items(request, source_page, saved_version=saved_version, notes=_join_ui_parts(parts))
+            if drive.path.is_file():
+                parts.append(_ui("Saved on this PC only. Click Sync items.csv before switching PCs."))
             if source_page == "review":
                 remaining = _needs_review_count()
-                parts = [_ui("Saved review changes. Remaining items needing review: {remaining}", remaining=remaining)]
-                if merged:
-                    parts.append(_ui("Merged {count} row(s)", count=merged))
-                if skipped_merges:
-                    parts.append(_ui("Skipped {count} invalid merge selection(s)", count=skipped_merges))
+                parts.insert(0, _ui("Saved review changes. Remaining items needing review: {remaining}", remaining=remaining))
                 if not remaining:
                     guard = _queue_guard_redirect(parts)
                     if guard is not None:
                         return guard
                     target = "/"
-                return _redirect_with_message(target, _join_ui_parts(parts, sep=". "))
-            parts = [_ui("Saved {kept} row(s); deleted {deleted} row(s)", kept=kept, deleted=deleted)]
-            if merged:
-                parts.append(_ui("Merged {count} row(s)", count=merged))
-            if skipped_merges:
-                parts.append(_ui("Skipped {count} invalid merge selection(s)", count=skipped_merges))
+            else:
+                parts.insert(0, _ui("Saved {kept} row(s); deleted {deleted} row(s)", kept=kept, deleted=deleted))
             return _redirect_with_message(target, _join_ui_parts(parts, sep=". "))
         except PermissionError:
             return _redirect_ui(

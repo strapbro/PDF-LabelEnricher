@@ -225,6 +225,23 @@ def _merge_two_rows(base: dict[str, str], other: dict[str, str]) -> dict[str, st
     return _normalize_row(out)
 
 
+def _item_key(row: dict[str, str]) -> tuple[str, ...]:
+    # Use the same normalized marketplace identifiers for deduplication and sync counts.
+    return (row["platform"], row["ebay_item_number"], row["amazon_sku"],
+            row["amazon_asin"], row["item_id"], row["walmart_sku"])
+
+
+def item_changes(before: list[dict[str, str]], after: list[dict[str, str]]) -> dict[str, int]:
+    """Compare the items shown by the app. Batch sightings alone are not edits."""
+    old = {_item_key(row): row for row in before}
+    new = {_item_key(row): row for row in after}
+    updated = sum(old[key] != new[key] and any(
+        old[key][field] != new[key][field] for field in FIELDS if field != "last_seen"
+    ) for key in old.keys() & new.keys())
+    return {"added": len(new.keys() - old.keys()), "updated": updated,
+            "removed": len(old.keys() - new.keys())}
+
+
 def _merge_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
     # Intentionally do NOT auto-merge rows by inferred IDs.
     # Marketplace IDs are combined only by explicit user merges or links.
@@ -232,14 +249,7 @@ def _merge_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
     seen: set[tuple[str, ...]] = set()
     for raw in rows:
         row = _normalize_row(raw)
-        sig = (
-            (row.get("platform", "") or "").strip().lower(),
-            (row.get("ebay_item_number", "") or "").strip(),
-            (row.get("amazon_sku", "") or "").strip(),
-            (row.get("amazon_asin", "") or "").strip().upper(),
-            (row.get("item_id", "") or "").strip(),
-            (row.get("walmart_sku", "") or "").strip(),
-        )
+        sig = _item_key(row)
         if sig in seen:
             continue
         seen.add(sig)
@@ -269,6 +279,12 @@ class ItemDB:
     def _clone_rows(self, rows: list[dict[str, str]]) -> list[dict[str, str]]:
         return [dict(row) for row in rows]
 
+    @staticmethod
+    def read_rows(source: Iterable[str]) -> list[dict[str, str]]:
+        rows = [_normalize_row(r) for r in csv.DictReader(source)]
+        rows = [r for r in rows if r.get("item_id") or r.get("ebay_item_number") or r.get("amazon_sku") or r.get("amazon_asin")]
+        return _merge_rows(rows)
+
     def load_rows(self) -> list[dict[str, str]]:
         if not self.csv_path.exists():
             return []
@@ -276,10 +292,7 @@ class ItemDB:
         if sig is not None and self._cached_sig == sig and self._cached_rows is not None:
             return self._clone_rows(self._cached_rows)
         with self.csv_path.open("r", encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f)
-            rows = [_normalize_row(r) for r in reader]
-        rows = [r for r in rows if r.get("item_id") or r.get("ebay_item_number") or r.get("amazon_sku") or r.get("amazon_asin")]
-        merged = _merge_rows(rows)
+            merged = self.read_rows(f)
         self._cached_rows = self._clone_rows(merged)
         self._cached_sig = sig
         return self._clone_rows(merged)
@@ -350,6 +363,9 @@ class ItemDB:
                 return backup
 
     def validate_transfer(self, candidate: Path, *, csv_only: bool = False) -> int:
+        return len(self.read_transfer_rows(candidate, csv_only=csv_only))
+
+    def read_transfer_rows(self, candidate: Path, *, csv_only: bool = False) -> list[dict[str, str]]:
         """Check a private copy. Only manual transfers accept tab-separated input."""
         with candidate.open("r", encoding="utf-8-sig", newline="") as source:
             header = source.readline()
@@ -369,10 +385,11 @@ class ItemDB:
                 writer = csv.writer(output)
                 writer.writerow(columns)
                 writer.writerows(records)
-        count = len(ItemDB(candidate, self.defaults).load_rows())
-        if not count:
+        with candidate.open("r", encoding="utf-8-sig", newline="") as source:
+            items = self.read_rows(source)
+        if not items:
             raise ValueError("No readable items")
-        return count
+        return items
 
     def _row_identity(self, row: dict[str, str]) -> str:
         parts = [

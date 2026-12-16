@@ -26,13 +26,14 @@
       <h2>What the app reads</h2>
       <p>When you connect Google Drive, the app requests <code>drive.file</code> access. You select a CSV in Google's file picker. The app reads the file and checks its name, size, edit permission, version, and contents. Connecting leaves both copies unchanged.</p>
       <h2>What sync sends</h2>
-      <p>When you click <strong>Sync items.csv</strong>, the app compares the selected Drive file with the local database. It can download the Drive copy or upload the entire local CSV to that file. This includes item IDs, names, locations, review flags, and any extra columns in the CSV.</p>
+      <p>When you click <strong>Sync items.csv</strong> or <strong>Save &amp; sync</strong>, the app compares the selected Drive file with the local database. It can download the Drive copy or upload the entire local CSV to that file. This includes item IDs, names, locations, review flags, and any extra columns in the CSV.</p>
       <p>Drive sync leaves your shipping labels, order reports, and batch history on the PC. The app uses the item data to match orders, prepare labels, and keep the database consistent across PCs.</p>
       <h2>Who can access the data</h2>
       <p>The app connects directly to Google. Your Drive sharing settings determine who else can access the shared CSV. The app does not send your files to the developer or this website. It does not sell Google data or use it for advertising or AI training.</p>
       <p>Use of Google data follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
       <h2>What stays on the PC</h2>
-      <p>Windows protects the saved sign-in token, client details, file name, file ID, and last synced checksum under your Windows profile. The working CSV, backups, and local logs are ordinary files. Restrict access to your Windows account and the app folder.</p>
+      <p>Windows protects the saved sign-in token, client details, file name, file ID, and last synced checksum under your Windows profile. The same protected file holds the last five transfers for this connection, including file names, directions, times, and change counts. Disconnecting removes this transfer history.</p>
+      <p>The working CSV, backups, and local logs are ordinary files. Restrict access to your Windows account and the app folder.</p>
       <p>Before replacing a copy, the app saves a backup on the PC running sync. Local backup cleanup removes older files after 90 days or when the folder exceeds 200 copies. Cleanup runs when the app backs up the local CSV.</p>
       <h2>Disconnect or remove data</h2>
       <p>Open <strong>Item Database</strong>, expand <strong>Drive link, imports &amp; backups</strong>, then choose <strong>Manage sync</strong> and <strong>Disconnect this PC</strong>. This removes the saved connection for this database and Windows profile. You can also <a href="https://myaccount.google.com/connections">revoke access at Google</a>.</p>
