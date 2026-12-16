@@ -277,6 +277,25 @@ class WorkspaceTests(unittest.TestCase):
             self.assertIn("WM-SKU", document[0].get_text())
         self.assert_redirect(ui._queue_guard_redirect(), "/items/review")
 
+    def test_drive_sign_in_explains_access_before_connecting_in_all_languages(self):
+        with patch.object(ui, "drive") as drive:
+            drive.path.is_file.return_value = False
+            for lang in ("en", "ko", "zh_cn", "zh_tw"):
+                with self.subTest(lang=lang):
+                    self.settings.config["ui"]["language_mode"] = lang
+                    page = endpoint("/items/drive")(request("/items/drive")).body.decode()
+                    for slug in ("privacy", "terms"):
+                        url = f"https://strapbro.github.io/PDF-LabelEnricher/{slug}.html"
+                        self.assertLess(page.index(url), page.index('action="/items/drive/connect"'))
+                    for key in ("Setup file from your team (.json)", "Privacy policy", "Terms of service",
+                                "Sync reads and updates the selected CSV. Backups stay on this PC."):
+                        label = ui.translate_ui(key, lang=lang)
+                        self.assertIn(label, page)
+                        if lang != "en":
+                            self.assertNotEqual(label, key)
+            drive.sync.assert_not_called()
+            drive.begin.assert_not_called()
+
     def test_drive_setup_requires_local_origin_and_no_account_for_manual_transfers(self):
         action = endpoint("/items/drive/{action}")
         with patch.object(ui, "drive") as drive:

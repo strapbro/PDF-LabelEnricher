@@ -137,6 +137,24 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(next(a.db.backups_dir.glob("*.csv")).read_bytes(), WORK)
         self.assertEqual(a.sync()["action"], "equal")
 
+    def test_newer_timestamp_cannot_overwrite_another_pcs_edits(self):
+        original = ORIGINAL + b"SKU-2,B\n"
+        self.cloud.data = original
+        home = self.connect(data=original)
+        work = self.connect("work", data=original)
+        first = original.replace(b"SKU-1,A", b"SKU-1,New")
+        second = original.replace(b"SKU-2,B", b"SKU-2,New")
+        home.db.csv_path.write_bytes(first)
+        self.assertEqual(home.sync()["action"], "local")
+        work.db.csv_path.write_bytes(second)
+        # An offline edit can have a newer timestamp and still lack the first change.
+        for stamp in (1893456000, 1577836800):
+            os.utime(work.db.csv_path, (stamp, stamp))
+            self.assertTrue(work.sync()["conflict"])
+            self.assertEqual(work.db.csv_path.read_bytes(), second)
+            self.assertEqual(self.cloud.data, first)
+            self.assertEqual(self.cloud.writes, 1)
+
     def test_no_upload_on_invalid_local_or_failed_backup(self):
         a = self.connect()
         a.db.csv_path.write_bytes(b"amazon_sku,location\nIncomplete")
