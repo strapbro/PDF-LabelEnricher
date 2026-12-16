@@ -16,7 +16,7 @@
     {% endif %}
     {% if rows %}
     <form action="/resolve/clear" method="post" data-confirm="{{ tr('Clear all unresolved queue items?') }}">
-      <button class="btn btn-md btn-soft-danger" type="submit">{{ tr("Clear Queue") }}</button>
+      <button class="btn btn-clear" type="submit">{{ icon("clear", 15) }}{{ tr("Clear Queue") }}</button>
     </form>
     {% elif needs_review_count %}
     <a class="btn btn-primary" href="/items/review">{{ tr("Items Needing Review") }} ({{ needs_review_count }}){{ icon('arrow',16) }}</a>

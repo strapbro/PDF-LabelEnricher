@@ -14,6 +14,7 @@ from typing import Any
 
 from pypdf import PdfReader, PdfWriter
 
+from .batch_history import batch_sort_time, folder_time, parse_batch_time, read_batch_report
 from .item_db import ItemDB
 from .label_sources import extract_archives, inset_letter_label, prepare_label_sources, restage_label_source, staged_files
 from .label_text_extractor import extract_label_signals
@@ -267,8 +268,16 @@ class BatchManager:
         merged["sale_date"] = sale_date
         merged["sale_date_sort"] = sale_date_sort
         return merged
+
+    def _staged_inputs(self) -> list[Path]:
+        # A cancelled ZIP check leaves its extracted copies on disk until the
+        # next attempt. Count the uploads only, as on the initial dashboard.
+        root = self.settings.incoming_batch_folder
+        return [p for p in self._all_batch_files()
+                if not p.is_relative_to(root / "_unzipped") and p != root / "_source_manifest.json"]
+
     def scan_inputs(self) -> dict[str, Any]:
-        files = self._all_batch_files()
+        files = self._staged_inputs()
         labels = self._find_label_pdfs(files)
         ebay_csv = self._find_ebay_csv(files)
         amazon_txt = self._find_amazon_txt(files)
@@ -279,6 +288,7 @@ class BatchManager:
         csv_count = len([p for p in files if p.suffix.lower() == ".csv"])
         txt_count = len([p for p in files if p.suffix.lower() == ".txt"])
         png_count = len([p for p in files if p.suffix.lower() == ".png"])
+        xlsx_count = sum(p.suffix.lower() == ".xlsx" for p in files)
 
         return {
             "label_count": len(labels),
@@ -291,7 +301,8 @@ class BatchManager:
             "png_count": png_count,
             "ebay_csv_found": ebay_csv is not None,
             "amazon_txt_found": amazon_txt is not None,
-            "walmart_xlsx_found": any(p.suffix.lower() == ".xlsx" for p in files),
+            "walmart_xlsx_found": xlsx_count > 0,
+            "xlsx_count": xlsx_count,
             "unresolved_count": len(unresolved),
             "files": [str(p) for p in files],
             "staged_file_names": [self._describe_staged_file(p) for p in files],
@@ -772,7 +783,10 @@ class BatchManager:
         label_pdfs = [path for path in label_pdfs if path.name not in skipped]
         self._label_sources = {name: source for name, source in self._label_sources.items() if name not in skipped}
         if not label_pdfs:
-            self.clear_staged_files()
+            try:
+                self.clear_staged_files()
+            except OSError as error:
+                return {"ok": False, "error": str(error)}
             return {"ok": True, "all_duplicates_skipped": True,
                     "report": {"results": [], "summary": {"matched": 0, "unresolved": 0, "errors": 0,
                               "duplicates_skipped": len(skipped)}}}
@@ -1227,6 +1241,13 @@ class BatchManager:
             out = self._render_one_label(source_pdf, order, idx, output_dir)
             return {"ok": True, "output_pdf": str(out), "batch_updated": False}
 
+        # Validate first so a damaged archive cannot be replaced by one row.
+        report_path = latest / "batch_report.json"
+        report = read_batch_report(report_path) if report_path.exists() else {}
+        if parse_batch_time(report.get("timestamp")) is None:
+            processed_at = folder_time(latest) or datetime.now()
+            report["timestamp"] = processed_at.strftime("%Y%m%d_%H%M%S_%f")
+
         output_dir = latest / "output_pdfs"
         output_dir.mkdir(parents=True, exist_ok=True)
         out = self._render_one_label(source_pdf, order, idx, output_dir)
@@ -1246,15 +1267,7 @@ class BatchManager:
             manifest[target.name] = source
             atomic_write_json(manifest_path, manifest)
 
-        report_path = latest / "batch_report.json"
-        report: dict[str, Any] = {}
-        if report_path.exists():
-            try:
-                report = json.loads(report_path.read_text(encoding="utf-8"))
-            except Exception:
-                report = {}
-
-        results = list(report.get("results", []) if isinstance(report, dict) else [])
+        results = list(report.get("results", []))
         target_label_pdf = str(queue_entry.get("label_pdf", "") or source_pdf)
         existing_index = len(results)
 
@@ -1515,8 +1528,8 @@ class BatchManager:
         report: dict[str, Any] = {}
         if report_path.exists():
             try:
-                report = json.loads(report_path.read_text(encoding="utf-8"))
-            except Exception:
+                report = read_batch_report(report_path)
+            except ValueError:
                 report = {}
 
         results = report.get("results", []) if isinstance(report, dict) else []
@@ -2062,7 +2075,10 @@ class BatchManager:
             return {"ok": False, "error": "Source label PDF not found"}
 
         idx = self.item_db.index()
-        write_result = self.write_resolved_label_into_latest_batch(target, order, src, idx)
+        try:
+            write_result = self.write_resolved_label_into_latest_batch(target, order, src, idx)
+        except (OSError, ValueError) as error:
+            return {"ok": False, "error": str(error)}
         out = Path(str(write_result.get("output_pdf", "")))
 
         self._save_unresolved_queue(kept)
@@ -2092,21 +2108,17 @@ class BatchManager:
     def clear_staged_files(self) -> int:
         root = self.settings.incoming_batch_folder
         root.mkdir(parents=True, exist_ok=True)
-        removed = 0
-        for p in root.rglob("*"):
-            if not p.is_file():
+        uploads = self._staged_inputs()
+        for path in root.rglob("*"):
+            if not path.is_file():
                 continue
             try:
-                p.unlink()
-                removed += 1
-            except Exception:
-                logging.exception("Failed to remove staged file: %s", p)
+                path.unlink()
+            except OSError as error:
+                raise OSError(f"Could not clear {path.name}. Close the file and try again.") from error
 
-        unzipped = root / "_unzipped"
-        if unzipped.exists():
-            shutil.rmtree(unzipped, ignore_errors=True)
-
-        return removed
+        shutil.rmtree(root / "_unzipped", ignore_errors=True)
+        return len(uploads)
 
     def _is_label_pdf(self, path: Path) -> bool:
         if path.suffix.lower() != ".pdf":
@@ -2132,8 +2144,8 @@ class BatchManager:
         report: dict[str, Any] = {}
         if report_path.exists():
             try:
-                report = json.loads(report_path.read_text(encoding="utf-8"))
-            except Exception:
+                report = read_batch_report(report_path)
+            except ValueError:
                 report = {}
 
         rows: list[dict[str, str]] = []
@@ -2230,7 +2242,10 @@ class BatchManager:
         if archive is None:
             return {"ok": False, "error": "No processed batches found to reprocess."}
 
-        copied = self._restage_from_archive(archive, selected_label_names=None)
+        try:
+            copied = self._restage_from_archive(archive, selected_label_names=None)
+        except (OSError, ValueError) as error:
+            return {"ok": False, "error": str(error)}
         if copied <= 0:
             return {"ok": False, "error": "Could not restage files from latest archive."}
 
@@ -2257,8 +2272,8 @@ class BatchManager:
         report: dict[str, Any] = {}
         if report_path.exists():
             try:
-                report = json.loads(report_path.read_text(encoding="utf-8"))
-            except Exception:
+                report = read_batch_report(report_path)
+            except ValueError:
                 report = {}
 
         matched_rows = [
@@ -2280,7 +2295,10 @@ class BatchManager:
         if not selected_label_names:
             return {"ok": False, "error": "Could not find archived label PDFs for the selected rows."}
 
-        copied = self._restage_from_archive(archive, selected_label_names=selected_label_names)
+        try:
+            copied = self._restage_from_archive(archive, selected_label_names=selected_label_names)
+        except (OSError, ValueError) as error:
+            return {"ok": False, "error": str(error)}
         if copied <= 0:
             return {"ok": False, "error": "Could not restage files from latest archive."}
 
@@ -2304,7 +2322,7 @@ class BatchManager:
         batches = [p for p in self.settings.processed_root_folder.glob("batch_*") if p.is_dir()]
         if not batches:
             return None
-        return max(batches, key=lambda p: p.stat().st_mtime)
+        return max(batches, key=batch_sort_time)
 
     def latest_batch_snapshot(self) -> dict[str, Any]:
         batch_dir = self._latest_batch_dir()
@@ -2315,8 +2333,8 @@ class BatchManager:
         report = {}
         if report_path.exists():
             try:
-                report = json.loads(report_path.read_text(encoding="utf-8"))
-            except Exception:
+                report = read_batch_report(report_path)
+            except ValueError:
                 report = {}
 
         results = report.get("results", []) if isinstance(report, dict) else []

@@ -5,7 +5,8 @@
     <div class="stale-warning">
       <strong>{{ tr("Layout settings or items.csv changed since last batch.") }}</strong> {{ tr("Reprocess before opening so the print file matches current data and layout.") }}
       <div class="stale-warning-actions">
-        <form action="/batch/open-combined-latest" method="post">
+        <form action="/batch/open-combined-latest" method="post"
+              {% if status.staged_file_count %}data-confirm="{{ tr('This will clear current staged files, restage files from the latest archived batch, then process again.') }}"{% endif %}>
           <input type="hidden" name="reprocess_if_stale" value="1">
           <button class="btn btn-md btn-primary" type="submit">{{ tr("Reprocess + Open (Recommended)") }}</button>
         </form>
@@ -45,7 +46,7 @@
   <section class="card staged">
     <div class="section-head">
       <h2>{{ tr("Staged Files") }} <span class="count">{{ status.staged_file_count }}</span></h2>
-      <span class="muted">incoming/batch</span>
+      {% include "clear_staged.html" %}
     </div>
     <div class="source-list">
       <div>{{ icon("layers", 19) }}<span>{{ tr("Label Sources") }} <small>PDF, PNG, ZIP</small></span><b class="count">{{ status.label_source_count }}</b></div>
@@ -59,7 +60,7 @@
     </div>
     <details class="staged-files">
       <summary>{{ tr("File details") }}{{ icon('down',15) }}</summary>
-      <div class="muted">PDF {{ status.pdf_count }} · PNG {{ status.png_count }} · ZIP {{ status.zip_count }} · CSV {{ status.csv_count }} · TXT {{ status.txt_count }}</div>
+      <div class="muted">incoming/batch · PDF {{ status.pdf_count }} · PNG {{ status.png_count }} · ZIP {{ status.zip_count }} · CSV {{ status.csv_count }} · TXT {{ status.txt_count }} · XLSX {{ status.xlsx_count }}</div>
       <ul>{% for f in status.staged_file_names %}<li>{{ f }}</li>{% else %}<li>{{ tr("None") }}</li>{% endfor %}</ul>
     </details>
     <form action="/process" method="post"><button class="btn {{ 'btn-primary' if status.staged_file_count }}" type="submit">{{ icon("play", 16) }}{{ tr("Process Batch") }}</button></form>
@@ -98,11 +99,25 @@
       ('/unprocessed','Unprocessed Queue','Match labels to orders','inbox',status.unresolved_count),
       ('/items/review','Items Needing Review','Check new or incomplete items','box',needs_review_count)
     ] %}
-    <a class="queue-link" href="{{ url }}">
-      <span class="queue-icon">{{ icon(glyph, 20) }}</span>
-      <span>{{ tr(title) }}<small>{{ tr(note) }}</small></span>
-      <span class="count {{ 'attention' if count }}">{{ count }}</span>{{ icon('right',15) }}
-    </a>
+    <div class="queue-row">
+      <a class="queue-link" href="{{ url }}">
+        <span class="queue-icon">{{ icon(glyph, 20) }}</span>
+        <span>{{ tr(title) }}<small>{{ tr(note) }}</small></span>
+        <span class="count {{ 'attention' if count }}">{{ count }}</span>{{ icon('right',15) }}
+      </a>
+      {% if url == '/unprocessed' %}
+      <form id="clearUnprocessedQueueForm" action="/resolve/clear" method="post" data-confirm="{{ tr('Clear all unresolved queue items?') }}">
+        <input type="hidden" name="from_page" value="dashboard">
+        <button id="clearUnprocessedQueueBtn" class="btn btn-clear" type="submit" aria-label="{{ tr('Clear Unprocessed Queue') }}" {% if not count %}disabled{% endif %}>{{ icon('clear', 15) }}{{ tr("Clear") }}</button>
+      </form>
+      {% else %}
+      <form id="clearNeedsReviewDashboardForm" action="/items/clear-needs-review" method="post">
+        <input type="hidden" name="from_page" value="dashboard">
+        <input type="hidden" name="mode" value="clear_flags">
+        <button id="clearNeedsReviewDashboardBtn" class="btn btn-clear" type="submit" aria-label="{{ tr('Clear Items Needing Review') }}" {% if not count %}disabled{% endif %}>{{ icon('clear', 15) }}{{ tr("Clear") }}</button>
+      </form>
+      {% endif %}
+    </div>
     {% endfor %}
   </section>
 </div>
@@ -128,14 +143,6 @@
         <li>{{ tr("None") }}</li>
       {% endfor %}
     </ul>
-  </details>
-  <details>
-    <summary>{{ icon('tools') }}{{ tr("Maintenance") }}{{ icon('down',16) }}</summary>
-    <div class="actions">
-      <form id="clearStagedFilesForm" action="/staged/clear" method="post" data-confirm="{{ tr('Clear all staged files in incoming/batch?') }}"><button id="clearStagedFilesBtn" class="btn btn-sm btn-outline" type="submit">{{ tr("Clear Staged Files") }}</button></form>
-      <form id="clearUnprocessedQueueForm" action="/resolve/clear" method="post" data-confirm="{{ tr('Clear all unresolved queue items?') }}"><input type="hidden" name="from_page" value="dashboard"><button id="clearUnprocessedQueueBtn" class="btn btn-sm btn-outline" type="submit">{{ tr("Clear Unprocessed Queue") }}</button></form>
-      <form id="clearNeedsReviewDashboardForm" action="/items/clear-needs-review" method="post"><input type="hidden" name="from_page" value="dashboard"><input type="hidden" name="mode" value="clear_flags"><button id="clearNeedsReviewDashboardBtn" class="btn btn-sm btn-outline" type="submit">{{ tr("Clear Items Needing Review") }}</button></form>
-    </div>
   </details>
 </section>
 {% include "file_drop.html" %}

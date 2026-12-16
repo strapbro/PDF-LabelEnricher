@@ -70,7 +70,7 @@ What that means:
 
 1. Drop label PDFs, Amazon PNGs or ZIPs and their order exports onto the Dashboard. Use the eBay CSV, Amazon TXT or Walmart XLSX export.
 2. Select **Upload, process & open PDF** for a single pass. To stage multiple groups, use **Upload only**, check **Staged Files**, then **Process Batch**. The quick action changes to print when auto-print is on.
-3. Check any duplicate warning. You can skip repeats, include them or cancel and leave the files staged.
+3. Check any duplicate warning. Skip repeats, include them or cancel to leave uploads staged. **Clear Staged Files** on the warning or the dashboard removes the batch uploads after confirmation. Manual staging, archives, the item database and both queues stay intact. Each queue has its own **Clear** button beside its count.
 4. Resolve **Unprocessed Queue** first. Confirm the order or choose a variation. Removing a label from the queue skips it without creating output.
 5. Check **Items Needing Review**. **Save Changes** saves your edits and approves the rows currently shown by the filter. Clear the filter to review every row. Clearing flags is a separate action that affects all flagged rows.
 6. Select **Open Combined PDF**. Reprocess if the app detects changed print inputs. The choice to open an older PDF still checks both queues. Auto-print does not resume after a review interruption.
@@ -149,6 +149,11 @@ last 24 hours. A confirmation screen lists file/page, recipient, tracking, previ
 batch and processing time. Choose **Skip duplicates and continue** or **Include
 duplicates and continue**; Cancel leaves staging intact. A renamed or overlapping
 PDF can still contain duplicates. The check also covers Amazon PNG/ZIP inputs.
+A missing or invalid report timestamp falls back to the date in the batch folder name.
+The app still checks undated matches. An unreadable report blocks processing
+unless its folder shows it is older than 24 hours. Keep the archive and restore
+the damaged report from a backup. Clearing staged files does not repair history.
+The latest batch follows the batch date even after a folder is copied.
 Processing history is local to this app's processed folder and does not prove a
 label was physically printed. Failed or unresolved labels are not counted as
 previously processed. The existing explicit reprocess actions remain available

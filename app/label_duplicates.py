@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
 import fitz
+
+from .batch_history import folder_time, parse_batch_time, read_batch_report
 
 
 def label_fingerprint(path: Path, source: dict[str, Any]) -> str:
@@ -26,23 +27,33 @@ def find_duplicate_labels(sources: list[dict[str, Any]], signals_for: Callable,
     seen: dict[str, dict[str, Any]] = {}
     for report_path in sorted(processed_root.glob("batch_*/batch_report.json"), reverse=True):
         try:
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-            timestamp = report.get("timestamp", "")
-            processed_at = datetime.strptime(timestamp, "%Y%m%d_%H%M%S_%f" if len(timestamp) > 15 else "%Y%m%d_%H%M%S")
-            if not cutoff <= processed_at <= now:
+            report = read_batch_report(report_path)
+        except ValueError:
+            # A damaged, expired archive must not block today's work. Keep
+            # blocking when we cannot safely rule out a recent duplicate.
+            dated = folder_time(report_path.parent)
+            if dated is not None and dated < cutoff:
                 continue
+            raise
+        processed_at = parse_batch_time(report.get("timestamp")) or folder_time(report_path.parent)
+        if processed_at is not None and not cutoff <= processed_at <= now:
+            continue
+        # An undated match still warrants a warning, even in a renamed folder.
+        try:
             for row in report.get("results", []):
                 if row.get("status") != "matched":
                     continue
-                source = row.get("source", {})
+                source = row.get("source") or {}
+                if not isinstance(source, dict):
+                    raise ValueError("Invalid label source in batch_report.json")
                 fingerprint = source.get("fingerprint", "")
-                path = Path(row.get("label_pdf", ""))
+                path = Path(row.get("label_pdf") or "")
                 if not fingerprint and path.is_file():
                     fingerprint = label_fingerprint(path, source)
                 tracking = re.sub(r"[^A-Z0-9]", "", str(source.get("tracking_number") or row.get("tracking_number") or "").upper())
                 previous = {"previous_file": source.get("original_source", path.name),
                             "previous_page": source.get("page", 1),
-                            "processed_at": processed_at.isoformat(sep=" ", timespec="seconds"),
+                            "processed_at": processed_at.isoformat(sep=" ", timespec="seconds") if processed_at else "Unknown time",
                             "previous_batch": report_path.parent.name}
                 for key in (["page:" + fingerprint] if fingerprint else []) + (["tracking:" + tracking] if tracking else []):
                     seen.setdefault(key, previous)

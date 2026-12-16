@@ -1,0 +1,5 @@
+<form id="clearStagedFilesForm" action="/staged/clear" method="post" data-confirm="{{ tr('Clear all staged files in incoming/batch?') }}">
+  <button id="clearStagedFilesBtn" class="btn btn-clear" type="submit" {% if status is defined and not status.staged_file_count %}disabled{% endif %}>
+    {{ icon("clear", 15) }}{{ tr("Clear Staged Files") }}
+  </button>
+</form>

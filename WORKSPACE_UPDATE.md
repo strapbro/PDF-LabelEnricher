@@ -29,7 +29,7 @@ Reference material included the [saved dashboard example](https://x.com/rileyral
 
 ### Dashboard, queues and processing
 
-- Put the drop area, staged file checks by marketplace, latest output and both queues first. Moved file breakdowns, paths, the last 50 log lines, the first 15 flagged records and maintenance actions behind expandable sections. All three clear actions remain available.
+- Put the drop area, staged file checks by marketplace, latest output and both queues first. Moved file breakdowns, paths, the last 50 log lines, and the first 15 flagged records behind expandable sections. Clear actions now sit beside the staging and queue counts.
 - Consolidated dashboard and manual file selection into one component. Added per-file removal, keyboard activation, type and count feedback, safe text rendering for filenames and an action label that reflects auto-print. The manual and standard staging areas stay separate.
 - Consolidated quick and staged processing, duplicate confirmation, spreadsheet-format warnings, report counts and packing-slip updates. Kept skip, include and cancel. Removed the misleading zero-file upload message after duplicate confirmation and most redundant zero counts.
 - Applied the same priority when the app offers batch output. Resolve unmatched labels and variations first, then review flagged items. Once both are clear, check whether the output is stale. An explicit override bypasses only the stale warning. Reruns recheck both queues. Full reruns defer combination until review clears when needed. Internal PDF generation can still occur during resolution and selected reruns. The guard governs automatic opening and printing.

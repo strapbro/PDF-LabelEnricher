@@ -2,7 +2,11 @@
 {% block title %}{{ tr("Duplicate labels detected") }}{% endblock %}
 {% block content %}
 <section class="card duplicate">
-  <p>{{ tr("These labels repeat within this batch or were processed in the last 24 hours. Processing does not confirm that they were printed.") }}</p>
+  <div class="section-head">
+    <p>{{ tr("Check repeated labels before printing. Cancel keeps the files staged.") }}</p>
+    {% include "clear_staged.html" %}
+  </div>
+  <p class="muted">{{ tr("Matches include this batch, the last 24 hours and undated records. A match does not confirm printing.") }}</p>
   <div class="table-scroll">
     <table>
       <thead><tr><th>{{ tr("Label") }}</th><th>{{ tr("Recipient / Tracking") }}</th><th>{{ tr("Previous source") }}</th><th>{{ tr("Processed at") }}</th></tr></thead>

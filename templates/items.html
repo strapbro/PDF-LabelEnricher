@@ -138,7 +138,7 @@
     <form id="clearNeedsReviewFormInline" action="/items/clear-needs-review" method="post">
       <input type="hidden" name="from_page" value="{{ page_mode or 'items' }}">
       <input type="hidden" id="clearNeedsReviewModeInline" name="mode" value="clear_flags">
-      <button class="text-danger" type="submit">{{ tr("Clear Items Needing Review") }}</button>
+      <button class="btn btn-clear" type="submit">{{ icon("clear", 15) }}{{ tr("Clear Items Needing Review") }}</button>
     </form>
   </div>
   {% if page_mode == 'review' and not rows %}<div class="empty">{{ icon('check') }}{{ tr("No items need review.") }} <a href="/">{{ tr("Back to Dashboard") }}</a></div>{% endif %}

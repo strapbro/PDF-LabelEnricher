@@ -1426,6 +1426,15 @@ ZH_TW_TRANSLATIONS: dict[str, str] = {
 
 # Shared workspace copy, in Korean, Simplified Chinese and Traditional Chinese.
 _WORKSPACE_TEXT = {
+    "Check repeated labels before printing. Cancel keeps the files staged.": (
+        "인쇄 전에 중복 라벨을 확인하세요. 취소하면 파일은 그대로 유지됩니다.",
+        "打印前请检查重复的标签。取消会保留暂存文件。", "列印前請檢查重複的標籤。取消會保留暫存檔案。"),
+    "Matches include this batch, the last 24 hours and undated records. A match does not confirm printing.": (
+        "현재 배치, 최근 24시간, 날짜가 없는 기록을 확인합니다. 일치하더라도 인쇄 여부는 알 수 없습니다.",
+        "检查本批次、最近 24 小时和没有日期的记录。匹配并不表示已打印。", "檢查本批次、最近 24 小時和沒有日期的記錄。符合並不表示已列印。"),
+    "Unknown time": ("시간 미상", "时间未知", "時間未知"),
+    "This batch": ("현재 배치", "本批次", "本批次"),
+    "Cleared {count} staged file(s)": ("스테이징 파일 {count}개를 비웠습니다", "已清除 {count} 个暂存文件", "已清除 {count} 個暫存檔案"),
     "Match labels before opening the PDF.": ("PDF를 열기 전에 라벨을 연결하세요.", "请先匹配标签，再打开 PDF。", "請先配對標籤，再開啟 PDF。"),
     "Review items before opening the PDF.": ("PDF를 열기 전에 상품을 검토하세요.", "请先核对商品，再打开 PDF。", "請先核對商品，再開啟 PDF。"),
     "Both queues are clear. Open the combined PDF.": ("검토가 끝났습니다. 통합 PDF를 여세요.", "两个队列均已清空。请打开合并 PDF。", "兩個佇列皆已清空。請開啟合併 PDF。"),

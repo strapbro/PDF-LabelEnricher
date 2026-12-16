@@ -26,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
+from .batch_history import batch_sort_time, read_batch_report
 from .batch_manager import BatchManager
 from .i18n import normalize_ui_language, translate_ui
 from .label_text_extractor import extract_label_signals
@@ -1971,7 +1972,7 @@ def _order_link_for(platform: str, order_id: str) -> str:
 
 def _batch_dirs() -> list[Path]:
     rows = [p for p in settings.processed_root_folder.glob("batch_*") if p.is_dir()]
-    rows.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    rows.sort(key=batch_sort_time, reverse=True)
     return rows
 
 
@@ -1980,8 +1981,8 @@ def _load_batch_report_rows(batch_dir: Path) -> tuple[dict[str, Any], list[dict[
     if not report_path.exists():
         return {}, []
     try:
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-    except Exception:
+        report = read_batch_report(report_path)
+    except ValueError:
         return {}, []
     results = list(report.get("results", []) if isinstance(report, dict) else [])
     matched = [r for r in results if str(r.get("status", "")).lower() == "matched"]
@@ -2067,7 +2068,7 @@ def create_app() -> FastAPI:
 
         report, rows = _load_batch_report_rows(selected_dir)
         summary = report.get("summary", {}) if isinstance(report, dict) else {}
-        batch_options = [{"name": p.name, "timestamp": datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")} for p in dirs[:50]]
+        batch_options = [{"name": p.name, "timestamp": batch_sort_time(p).strftime("%Y-%m-%d %H:%M:%S")} for p in dirs[:50]]
 
         return _templates().TemplateResponse(
             request=request, name="batch_table.html", context={
@@ -2160,7 +2161,10 @@ def create_app() -> FastAPI:
 
     @app.post("/staged/clear")
     def clear_staged_files():
-        removed = batch_manager.clear_staged_files()
+        try:
+            removed = batch_manager.clear_staged_files()
+        except OSError as error:
+            return _redirect_with_message("/", str(error))
         return _redirect_ui("/", "Cleared {count} staged file(s)", count=removed)
 
     @app.post("/process")
