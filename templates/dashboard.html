@@ -1,74 +1,7 @@
 {% extends "base.html" %}
+{% block title %}{{ tr("Dashboard") }}{% endblock %}
 {% block content %}
-<section class="card upload-card">
-  <div class="section-head">
-    <h2>{{ tr("Drop Files") }}</h2>
-    <span class="section-note">{{ tr("Fast path: upload + process + open combined PDF") }}</span>
-  </div>
-
-  <form id="uploadForm" action="/upload" method="post" enctype="multipart/form-data">
-    <input id="fileInput" type="file" name="files" multiple required style="display:none;">
-    <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="{{ tr('Drop files or click to choose files') }}">
-      <div class="drop-title">{{ tr("Drag & drop .zip/.pdf/.png/.csv/.txt/.xlsx here") }}</div>
-      <div class="drop-sub">{{ tr("or click anywhere in this box to choose files") }}</div>
-      <div class="drop-choose">{{ tr("Choose Files") }}</div>
-    </div>
-
-    <div class="upload-meta-row">
-      <div id="pendingCount" class="pending-count">{{ tr("Pending selection: {count} file(s)", count=0) }}</div>
-    </div>
-    <div id="pendingFileList" class="pending-file-list"></div>
-
-    <div class="upload-quick-actions">
-      <div class="quick-primary-stack">
-        <button class="btn btn-lg btn-quick btn-spotlight" type="submit" name="quick_action" value="upload_process_open">{{ tr("Upload + Process + Open Combined") }}</button>
-        <label class="inline-check quick-inline-check" for="autoPrintAfterProcess">
-          <input id="autoPrintAfterProcess" type="checkbox" name="auto_print_after_process" value="1">
-          {{ tr("Auto-print after processing") }}
-        </label>
-        <div class="quick-microcopy">{{ tr("Auto-print only works with Adobe Acrobat.") }}</div>
-      </div>
-      <button class="btn btn-lg btn-upload" type="submit" name="quick_action" value="upload_only">{{ tr("Upload to incoming/batch") }}</button>
-    </div>
-  </form>
-</section>
-
-<section class="grid stats-grid">
-  <div class="card stat-card {{ 'stat-ok' if status.staged_file_count > 0 else 'stat-miss' }}">
-    <div class="stat-label">{{ tr("Staged Files") }}</div>
-    <div class="stat-value">{{ status.staged_file_count }}</div>
-  </div>
-  <div class="card stat-card {{ 'stat-ok' if status.label_source_count > 0 else 'stat-miss' }}">
-    <div class="stat-label">{{ tr("Label Sources") }}</div>
-    <div class="stat-value">{{ status.label_source_count }}</div>
-    <div class="stat-sub">{{ tr("PDF + PNG + ZIP") }}</div>
-  </div>
-  <div class="card stat-card {{ 'stat-ok' if status.ebay_csv_found else 'stat-miss' }}">
-    <div class="stat-label">{{ tr("eBay CSV") }}</div>
-    <div class="stat-value">{{ tr('Yes') if status.ebay_csv_found else tr('None') }}</div>
-  </div>
-  <div class="card stat-card {{ 'stat-ok' if status.amazon_txt_found else 'stat-miss' }}">
-    <div class="stat-label">{{ tr("Amazon TXT") }}</div>
-    <div class="stat-value">{{ tr('Yes') if status.amazon_txt_found else tr('None') }}</div>
-  </div>
-  <div class="card stat-card {{ 'stat-ok' if status.walmart_xlsx_found else 'stat-miss' }}">
-    <div class="stat-label">{{ tr("Walmart XLSX") }}</div>
-    <div class="stat-value">{{ tr('Yes') if status.walmart_xlsx_found else tr('None') }}</div>
-  </div>
-  <div class="card stat-card {{ 'stat-alert' if status.unresolved_count > 0 else '' }}">
-    <div class="stat-label">{{ tr("Unprocessed Queue") }}</div>
-    <div class="stat-value">{{ status.unresolved_count }}</div>
-  </div>
-  <div class="card stat-card {{ 'stat-alert' if needs_review_count > 0 else '' }}">
-    <div class="stat-label">{{ tr("Items Needing Review") }}</div>
-    <div class="stat-value">{{ needs_review_count }}</div>
-  </div>
-</section>
-
-<section class="card split-actions">
-  <div>
-    <h3>{{ tr("Primary Actions") }}</h3>
-    {% if stale_open %}
+{% if stale_open %}
     <div class="stale-warning">
       <strong>{{ tr("Layout settings or items.csv changed since last batch.") }}</strong> {{ tr("Reprocess before opening so the print file matches current data and layout.") }}
       <div class="stale-warning-actions">
@@ -83,62 +16,104 @@
       </div>
     </div>
     {% endif %}
-    <div class="actions-grid main-actions">
-      <form action="/process" method="post"><button class="btn btn-lg btn-primary" type="submit">{{ tr("Process Batch") }}</button></form>
-      <form action="/batch/open-combined-latest" method="post"><button class="btn btn-lg btn-open" type="submit">{{ tr("Open Combined PDF") }}</button></form>
-      <a class="btn btn-md btn-secondary" href="/process/reprocess-latest/confirm">{{ tr("Reprocess Previous Batch") }}</a>
-      <a class="btn btn-md btn-secondary" href="/reprocess-select">{{ tr("Reprocess Select PDFs (Prev Batch)") }}</a>
+
+<div class="dashboard-grid">
+  <section class="card upload-card">
+    <div class="section-head">
+      <h2>{{ tr("New batch") }}</h2>
+      <span id="pendingCount" class="pending-count" role="status"></span>
     </div>
-  </div>
+    <form id="uploadForm" action="/upload" method="post" enctype="multipart/form-data">
+      <input id="fileInput" type="file" name="files" multiple required class="file-input" tabindex="-1" aria-label="{{ tr('Choose Files') }}">
+      <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="{{ tr('Drop files or click to choose files') }}">
+        <img src="/static/labels.svg" alt="" width="130" height="85">
+        <div class="drop-title">{{ tr("Drop files here or") }} <span>{{ tr("choose files") }}</span></div>
+        <div class="drop-sub">PDF, PNG, ZIP, CSV, TXT, XLSX</div>
+      </div>
+      <div id="pendingFileList" class="pending-file-list"></div>
+      <div class="upload-actions">
+        <button class="btn btn-primary" type="submit" name="quick_action" value="upload_process_open"><span id="quickLabel">{{ tr("Upload, process & open PDF") }}</span>{{ icon("arrow") }}</button>
+        <button class="btn" type="submit" name="quick_action" value="upload_only" title="{{ tr('Upload to incoming/batch') }}">{{ icon("upload", 16) }}{{ tr("Upload only") }}</button>
+      </div>
+      <label class="inline-check" for="autoPrintAfterProcess" title="{{ tr('Auto-print only works with Adobe Acrobat.') }}">
+        <input id="autoPrintAfterProcess" type="checkbox" name="auto_print_after_process" value="1">
+        {{ tr("Auto-print after processing") }} <small>{{ tr("Requires Adobe Acrobat") }}</small>
+      </label>
+    </form>
+  </section>
 
-  <div>
-    <h3>{{ tr("Queues + Data") }}</h3>
-    <div class="actions-grid helper-actions">
-      <a class="btn btn-md {% if status.unresolved_count > 0 %}btn-warn{% else %}btn-secondary{% endif %}" href="/unprocessed">
-        {{ tr("View Unprocessed Queue") }} {% if status.unresolved_count > 0 %}({{ status.unresolved_count }}){% endif %}
-      </a>
-      <a class="btn btn-md {% if needs_review_count > 0 %}btn-attn{% else %}btn-secondary{% endif %}" href="/items/review">
-        {{ tr("View Items Needing Review") }} {% if needs_review_count > 0 %}({{ needs_review_count }}){% endif %}
-      </a>
-      <form action="/open" method="post"><input type="hidden" name="target" value="incoming"><button class="btn btn-sm btn-outline" type="submit">{{ tr("Open Incoming Folder") }}</button></form>
-      <form action="/open" method="post"><input type="hidden" name="target" value="processed"><button class="btn btn-sm btn-outline" type="submit">{{ tr("Open Processed Folder") }}</button></form>
+  <section class="card staged">
+    <div class="section-head">
+      <h2>{{ tr("Staged Files") }} <span class="count">{{ status.staged_file_count }}</span></h2>
+      <span class="muted">incoming/batch</span>
     </div>
-  </div>
-
-  <div>
-    <h3>{{ tr("Maintenance") }}</h3>
-    <div class="actions-grid helper-actions">
-      <form id="clearStagedFilesForm" action="/staged/clear" method="post" data-confirm="{{ tr('Clear all staged files in incoming/batch?') }}"><button id="clearStagedFilesBtn" class="btn btn-sm btn-outline" type="submit">{{ tr("Clear Staged Files") }}</button></form>
-      <form id="clearUnprocessedQueueForm" action="/resolve/clear" method="post" data-confirm="{{ tr('Clear all unresolved queue items?') }}"><input type="hidden" name="from_page" value="dashboard"><button id="clearUnprocessedQueueBtn" class="btn btn-sm btn-outline" type="submit">{{ tr("Clear Unprocessed Queue") }}</button></form>
-      <form id="clearNeedsReviewDashboardForm" action="/items/clear-needs-review" method="post"><input type="hidden" name="from_page" value="dashboard"><input type="hidden" name="mode" value="clear_flags"><button id="clearNeedsReviewDashboardBtn" class="btn btn-sm btn-outline" type="submit">{{ tr("Clear Items Needing Review") }}</button></form>
+    <div class="source-list">
+      <div>{{ icon("layers", 19) }}<span>{{ tr("Label Sources") }} <small>PDF, PNG, ZIP</small></span><b class="count">{{ status.label_source_count }}</b></div>
+      {% for name, fmt, found in [('eBay', 'CSV', status.ebay_csv_found), ('Amazon', 'TXT', status.amazon_txt_found), ('Walmart', 'XLSX', status.walmart_xlsx_found)] %}
+      <div>
+        <span class="store store-{{ name|lower }}" aria-hidden="true">{% if name == 'Walmart' %}✳{% else %}{{ name[0]|lower }}{% endif %}</span>
+        <span>{{ tr(name) }} <small>{{ fmt }}</small></span>
+        <span class="presence {{ 'present' if found }}">{{ icon('check', 14) if found }}{{ tr('Yes') if found else tr('None') }}</span>
+      </div>
+      {% endfor %}
     </div>
-  </div>
-</section>
+    <details class="staged-files">
+      <summary>{{ tr("File details") }}{{ icon('down',15) }}</summary>
+      <div class="muted">PDF {{ status.pdf_count }} · PNG {{ status.png_count }} · ZIP {{ status.zip_count }} · CSV {{ status.csv_count }} · TXT {{ status.txt_count }}</div>
+      <ul>{% for f in status.staged_file_names %}<li>{{ f }}</li>{% else %}<li>{{ tr("None") }}</li>{% endfor %}</ul>
+    </details>
+    <form action="/process" method="post"><button class="btn {{ 'btn-primary' if status.staged_file_count }}" type="submit">{{ icon("play", 16) }}{{ tr("Process Batch") }}</button></form>
+  </section>
 
-<section class="card tiny-meta">
-  <strong>{{ tr("Staged breakdown:") }}</strong> {{ tr("PDF") }} {{ status.pdf_count }}, {{ tr("PNG") }} {{ status.png_count }}, {{ tr("ZIP") }} {{ status.zip_count }}, {{ tr("CSV") }} {{ status.csv_count }}, {{ tr("TXT") }} {{ status.txt_count }}
-</section>
+  <section class="card latest">
+    <div class="section-head">
+      <h2>{{ tr("Latest Batch") }}</h2>
+      {% if latest_batch %}
+      <details class="paths">
+        <summary>{{ tr("File paths") }}{{ icon('down',15) }}</summary>
+        <div><strong>{{ tr("Folder:") }}</strong> {{ latest_batch.batch_dir }}
+        {% if latest_batch.combined_pdf %}<br><strong>{{ tr("Combined print PDF:") }}</strong> {{ latest_batch.combined_pdf }}{% endif %}</div>
+      </details>
+      {% endif %}
+    </div>
+    {% if latest_batch %}
+    <div class="batch-stats">
+      {% for label, value, color in [('Matched',latest_batch.summary.matched,'success'),('Unprocessed', latest_batch.summary.unresolved,'warning'),('Errors', latest_batch.summary.errors,'error')] %}
+      <div><b class="{{ color if value }}">{{ value or 0 }}</b><span>{{ tr(label) }}</span></div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">{{ icon('clock', 20) }}{{ tr("No processed batches found.") }}</div>
+    {% endif %}
+    <div class="latest-actions">
+      <form action="/batch/open-combined-latest" method="post"><button class="btn btn-open" type="submit">{{ icon('file', 16) }}{{ tr("Open Combined PDF") }}</button></form>
+      <a class="btn" href="/process/reprocess-latest/confirm" title="{{ tr('Reprocess Previous Batch') }}">{{ icon('refresh', 16) }}{{ tr("Reprocess all") }}</a>
+      <a class="btn" href="/reprocess-select" title="{{ tr('Reprocess Select PDFs (Prev Batch)') }}">{{ tr("Reprocess selected") }}</a>
+    </div>
+  </section>
 
-<section class="card tiny-meta staged-file-list">
-  <strong>{{ tr("Staged file names:") }}</strong>
-  {% if status.staged_file_names %}
-  <ul>
-    {% for f in status.staged_file_names %}
-      <li>{{ f }}</li>
+  <section class="card queues">
+    <h2>{{ tr("Review queues") }}</h2>
+    {% for url, title, note, glyph, count in [
+      ('/unprocessed','Unprocessed Queue','Match labels to orders','inbox',status.unresolved_count),
+      ('/items/review','Items Needing Review','Check new or incomplete items','box',needs_review_count)
+    ] %}
+    <a class="queue-link" href="{{ url }}">
+      <span class="queue-icon">{{ icon(glyph, 20) }}</span>
+      <span>{{ tr(title) }}<small>{{ tr(note) }}</small></span>
+      <span class="count {{ 'attention' if count }}">{{ count }}</span>{{ icon('right',15) }}
+    </a>
     {% endfor %}
-  </ul>
-  {% else %}
-  <div>{{ tr("None") }}</div>
-  {% endif %}
-</section>
-<section class="card tiny-meta">
-  <strong>{{ tr("What these counters mean:") }}</strong>
-  {{ tr("Unprocessed Queue = labels that still need a manual match before printing.") }}
-  {{ tr("Items Needing Review = products that still need item details checked or updated in the Item Database.") }}
-</section>
-<section class="two-col">
-  <section class="card">
-    <h2>{{ tr("Items Needing Review (Top 15)") }}</h2>
+  </section>
+</div>
+<section class="card utility-list">
+  <details>
+    <summary>{{ icon('log') }}{{ tr("Activity Log (last 50)") }}{{ icon('down',16) }}</summary>
+    <pre>{% for line in log_lines %}{{ line }}
+{% else %}{{ tr("None") }}{% endfor %}</pre>
+  </details>
+  <details>
+    <summary>{{ icon('box') }}{{ tr("Items Needing Review (Top 15)") }}{{ icon('down',16) }}</summary>
     <ul>
       {% for r in needs_review_rows %}
         <li>
@@ -153,176 +128,20 @@
         <li>{{ tr("None") }}</li>
       {% endfor %}
     </ul>
-  </section>
-
-  {% if latest_batch %}
-  <section class="card">
-    <h2>{{ tr("Latest Batch") }}</h2>
-    <p><strong>{{ tr("Folder:") }}</strong> {{ latest_batch.batch_dir }}</p>
-    <p><strong>{{ tr("Matched:") }}</strong> {{ latest_batch.summary.matched or 0 }} | <strong>{{ tr("Unprocessed:") }}</strong> {{ latest_batch.summary.unresolved or 0 }} | <strong>{{ tr("Errors:") }}</strong> {{ latest_batch.summary.errors or 0 }}</p>
-    {% if latest_batch.combined_pdf %}
-    <p><strong>{{ tr("Combined print PDF:") }}</strong> {{ latest_batch.combined_pdf }}</p>
-    {% endif %}
-  </section>
-  {% endif %}
+  </details>
+  <details>
+    <summary>{{ icon('tools') }}{{ tr("Maintenance") }}{{ icon('down',16) }}</summary>
+    <div class="actions">
+      <form id="clearStagedFilesForm" action="/staged/clear" method="post" data-confirm="{{ tr('Clear all staged files in incoming/batch?') }}"><button id="clearStagedFilesBtn" class="btn btn-sm btn-outline" type="submit">{{ tr("Clear Staged Files") }}</button></form>
+      <form id="clearUnprocessedQueueForm" action="/resolve/clear" method="post" data-confirm="{{ tr('Clear all unresolved queue items?') }}"><input type="hidden" name="from_page" value="dashboard"><button id="clearUnprocessedQueueBtn" class="btn btn-sm btn-outline" type="submit">{{ tr("Clear Unprocessed Queue") }}</button></form>
+      <form id="clearNeedsReviewDashboardForm" action="/items/clear-needs-review" method="post"><input type="hidden" name="from_page" value="dashboard"><input type="hidden" name="mode" value="clear_flags"><button id="clearNeedsReviewDashboardBtn" class="btn btn-sm btn-outline" type="submit">{{ tr("Clear Items Needing Review") }}</button></form>
+    </div>
+  </details>
 </section>
-
-<section class="card">
-  <h2>{{ tr("Activity Log (last 50)") }}</h2>
-  <pre>{% for line in log_lines %}{{ line }}
-{% endfor %}</pre>
-</section>
-
-<style>
-.upload-card { border-width: 2px; border-color: #b9c7ad; }
-.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.section-head h2 { margin: 0; }
-.section-note { font-size: 12px; color: #4c5f50; font-weight: 600; }
-
-.drop-zone {
-  border: 2px dashed #7b8b72;
-  border-radius: 12px;
-  padding: 24px;
-  text-align: center;
-  margin-bottom: 10px;
-  cursor: pointer;
-  background: linear-gradient(180deg, rgba(218, 215, 205, 0.35), rgba(163, 177, 138, 0.22));
-}
-.drop-zone:hover { background: linear-gradient(180deg, rgba(218, 215, 205, 0.48), rgba(163, 177, 138, 0.34)); }
-.drop-zone.active { background: rgba(163, 177, 138, 0.3); border-color: #588157; }
-.drop-title { font-weight: 800; font-size: 16px; }
-.drop-sub { color: #3e5345; margin-top: 4px; font-size: 13px; }
-.drop-choose {
-  display: inline-block;
-  margin-top: 10px;
-  padding: 8px 14px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #3a5a40, #344e41);
-  color: #fff;
-  font-weight: 700;
-}
-
-.upload-meta-row { display: flex; justify-content: flex-start; align-items: center; gap: 12px; flex-wrap: wrap; }
-.pending-count { margin: 6px 0 10px; font-size: 18px; line-height: 1.1; color: #233b2f; font-weight: 800; letter-spacing: 0.2px; transition: color 0.18s ease, text-shadow 0.18s ease; }
-.pending-count.pending-active { color: #3a7b4f; text-shadow: 0 0 18px rgba(88, 129, 87, 0.18); }
-.pending-file-list { margin: -2px 0 10px; font-size: 13px; color: #405a49; }
-.pending-file-list ul { margin: 0 0 0 18px; padding: 0; }
-.pending-file-list li { margin-bottom: 4px; word-break: break-word; }
-.inline-check { display:flex; align-items:center; gap:8px; margin: 6px 0; font-size:14px; color:#20392d; font-weight: 700; }
-.inline-check input[type="checkbox"] { width:auto; margin:0; accent-color:#3a5a40; }
-.quick-inline-check { margin-top: 8px; }
-.quick-microcopy { margin-top: 2px; color: #5a6d5e; font-size: 12px; line-height: 1.35; max-width: 520px; }
-.quick-primary-stack { display:flex; flex-direction:column; align-items:stretch; }
-.upload-quick-actions { display:grid; grid-template-columns: 1.2fr 1fr; gap:10px; margin-top: 4px; align-items: start; }
-.upload-quick-actions .btn { width: 100%; }
-
-.stats-grid { grid-template-columns: repeat(6, minmax(120px, 1fr)); margin-bottom: 12px; }
-.stat-card { margin: 0; padding: 12px; }
-.stat-label { color: #4a5e4f; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
-.stat-value { font-size: 24px; font-weight: 900; margin-top: 3px; color: #22372d; }
-.stat-sub { font-size: 11px; color: #5b6e60; margin-top: 3px; }
-.stat-ok { border-color: #b8c9a2; background: rgba(198, 216, 183, 0.38); }
-.stat-miss { border-color: #d8b9aa; background: rgba(242, 230, 224, 0.7); }
-.stat-alert { border-color: #cfb987; background: rgba(241, 233, 212, 0.76); }
-
-.stale-warning { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #cdb684; background: rgba(241, 233, 212, 0.84); border-radius: 10px; color: #4f4730; font-size: 13px; }
-.stale-warning-actions { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; margin-top: 8px; }
-.stale-warning-actions form { margin: 0; }
-.stale-warning-actions .btn { width: 100%; }
-
-.split-actions h3 { margin: 2px 0 10px; font-size: 15px; color: #2d4735; }
-.split-actions > div + div { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #9aa896; }
-body.theme-light .split-actions > div + div { border-top-color: rgba(86, 104, 92, 0.24); }
-body.theme-dark .split-actions > div + div { border-top-color: rgba(130, 153, 203, 0.16); }
-.actions-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; align-items: stretch; position: relative; z-index: 2; }
-.actions-grid form { margin: 0; width: 100%; position: relative; z-index: 3; }
-.actions-grid .btn, .actions-grid button { width: 100%; min-height: 40px; position: relative; z-index: 3; pointer-events: auto; }
-
-.tiny-meta { font-size: 13px; color: #3b5645; }
-.staged-file-list ul { margin: 8px 0 0 18px; padding: 0; }
-.staged-file-list li { margin-bottom: 4px; word-break: break-word; }
-.two-col { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
-
-@media (max-width: 1100px) {
-  .stats-grid { grid-template-columns: repeat(3, minmax(120px, 1fr)); }
-  .two-col { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 900px) {
-  .stale-warning-actions { grid-template-columns: 1fr; }
-  .upload-quick-actions { grid-template-columns: 1fr; }
-  .actions-grid { grid-template-columns: 1fr; }
-  .stats-grid { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
-}
-</style>
-
+{% include "file_drop.html" %}
 <script>
-const dropZone = document.getElementById('dropZone');
-const fileInput = document.getElementById('fileInput');
-const pendingCount = document.getElementById('pendingCount');
-const pendingFileList = document.getElementById('pendingFileList');
 const autoPrintCheckbox = document.getElementById('autoPrintAfterProcess');
 const AUTO_PRINT_KEY = 'label_enricher_auto_print_after_process_v1';
-
-const T = {
-  pending: {{ tr("Pending selection: {count} file(s)", count="__COUNT__")|tojson }},
-  amazonZip: {{ tr("Amazon ZIP")|tojson }},
-  zip: {{ tr("ZIP")|tojson }},
-  ebayCsv: {{ tr("eBay CSV")|tojson }},
-  csv: {{ tr("CSV")|tojson }},
-  amazonTxt: {{ tr("Amazon TXT")|tojson }},
-  ebayPdf: {{ tr("eBay PDF")|tojson }},
-  amazonPdf: {{ tr("Amazon PDF")|tojson }},
-  pdf: {{ tr("PDF")|tojson }},
-  png: {{ tr("PNG")|tojson }},
-  file: {{ tr("File")|tojson }},
-  autoAddedContinue: {{ tr("There are {count} auto-added review row(s). Continue?", count="__COUNT__")|tojson }},
-  deleteAutoAdded: {{ tr("Also delete auto-added rows from items.csv? Click Cancel to keep rows and only clear flags.")|tojson }},
-  clearReviewFlags: {{ tr("Clear items needing review flags?")|tojson }},
-};
-
-function fmt(template, vars) {
-  let out = String(template || '');
-  Object.keys(vars || {}).forEach((key) => {
-    out = out.replaceAll(`__${key.toUpperCase()}__`, vars[key]);
-  });
-  return out;
-}
-
-let dt = new DataTransfer();
-
-function refreshPending() {
-  pendingCount.textContent = fmt(T.pending, { count: String(dt.files.length) });
-  pendingCount.classList.toggle('pending-active', dt.files.length > 0);
-  if (!pendingFileList) return;
-  if (!dt.files.length) {
-    pendingFileList.innerHTML = '';
-    return;
-  }
-  const describe = (file) => {
-    const name = String(file.name || '');
-    const lower = name.toLowerCase();
-    if (lower.endsWith('.zip')) {
-      if (lower.includes('amznbulklabels')) return T.amazonZip;
-      return T.zip;
-    }
-    if (lower.endsWith('.csv')) {
-      if (lower.includes('ebay') || lower.includes('ordersreport')) return T.ebayCsv;
-      return T.csv;
-    }
-    if (lower.endsWith('.txt')) return T.amazonTxt;
-    if (lower.endsWith('.xlsx')) return 'Walmart XLSX';
-    if (lower.endsWith('.png')) return T.png;
-    if (lower.endsWith('.pdf')) {
-      if (lower.includes('ebay')) return T.ebayPdf;
-      if (lower.includes('amazon') || lower.includes('amzn')) return T.amazonPdf;
-      return T.pdf;
-    }
-    return T.file;
-  };
-  const items = Array.from(dt.files).map((file) => `<li><strong>[${describe(file)}]</strong> ${file.name}</li>`).join('');
-  pendingFileList.innerHTML = `<ul>${items}</ul>`;
-}
 
 try {
   const savedAutoPrint = localStorage.getItem(AUTO_PRINT_KEY);
@@ -331,132 +150,17 @@ try {
   }
 } catch (err) {}
 
+function updateQuickLabel() {
+  document.getElementById('quickLabel').textContent = autoPrintCheckbox.checked
+    ? {{ tr('Upload, process & print')|tojson }}
+    : {{ tr('Upload, process & open PDF')|tojson }};
+}
+updateQuickLabel();
 autoPrintCheckbox?.addEventListener('change', () => {
+  updateQuickLabel();
   try {
     localStorage.setItem(AUTO_PRINT_KEY, autoPrintCheckbox.checked ? '1' : '0');
   } catch (err) {}
 });
-function addFiles(fileList) {
-  for (const f of fileList) dt.items.add(f);
-  fileInput.files = dt.files;
-  refreshPending();
-}
-
-fileInput.addEventListener('change', (e) => addFiles(e.target.files));
-
-dropZone.addEventListener('click', () => fileInput.click());
-dropZone.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    fileInput.click();
-  }
-});
-
-['dragenter','dragover'].forEach(evt => dropZone.addEventListener(evt, e => {
-  e.preventDefault();
-  dropZone.classList.add('active');
-}));
-
-['dragleave','drop'].forEach(evt => dropZone.addEventListener(evt, e => {
-  e.preventDefault();
-  dropZone.classList.remove('active');
-}));
-
-dropZone.addEventListener('drop', e => {
-  addFiles(e.dataTransfer.files);
-});
-
-document.getElementById('uploadForm').addEventListener('submit', () => {
-  setTimeout(() => {
-    dt = new DataTransfer();
-    fileInput.value = '';
-    refreshPending();
-  }, 0);
-});
-
-const clearStagedFilesBtn = document.getElementById('clearStagedFilesBtn');
-const clearStagedFilesForm = document.getElementById('clearStagedFilesForm');
-const clearUnprocessedQueueBtn = document.getElementById('clearUnprocessedQueueBtn');
-const clearUnprocessedQueueForm = document.getElementById('clearUnprocessedQueueForm');
-const clearNeedsReviewDashboardBtn = document.getElementById('clearNeedsReviewDashboardBtn');
-const clearNeedsReviewDashboardForm = document.getElementById('clearNeedsReviewDashboardForm');
-
-function bindDashboardConfirmButton(button, form) {
-  if (!button || !form) return;
-  button.addEventListener('click', async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const message = form.getAttribute('data-confirm');
-    if (!message) {
-      form.submit();
-      return;
-    }
-    const ok = await showAppConfirm(message);
-    if (ok) {
-      form.submit();
-    }
-  });
-}
-
-bindDashboardConfirmButton(clearStagedFilesBtn, clearStagedFilesForm);
-bindDashboardConfirmButton(clearUnprocessedQueueBtn, clearUnprocessedQueueForm);
-const reviewClearForms = document.querySelectorAll('form[action="/items/clear-needs-review"]');
-if (clearNeedsReviewDashboardBtn && clearNeedsReviewDashboardForm) {
-  clearNeedsReviewDashboardBtn.addEventListener('click', async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const modeInput = clearNeedsReviewDashboardForm.querySelector('input[name="mode"]');
-    const autoCount = Number('{{ auto_added_review_count or 0 }}');
-    if (!modeInput) return;
-    modeInput.value = 'clear_flags';
-
-    if (autoCount > 0) {
-      const proceed = await showAppConfirm(fmt(T.autoAddedContinue, { count: String(autoCount) }));
-      if (!proceed) return;
-      const deleteRows = await showAppConfirm(T.deleteAutoAdded);
-      modeInput.value = deleteRows ? 'delete_auto_added' : 'clear_flags';
-      clearNeedsReviewDashboardForm.submit();
-      return;
-    }
-
-    const ok = await showAppConfirm(T.clearReviewFlags);
-    if (ok) {
-      clearNeedsReviewDashboardForm.submit();
-    }
-  });
-}
-reviewClearForms.forEach((form) => {
-  form.addEventListener('submit', async (e) => {
-    const modeInput = form.querySelector('input[name="mode"]');
-    const autoCount = Number('{{ auto_added_review_count or 0 }}');
-    if (!modeInput) return;
-    e.preventDefault();
-    modeInput.value = 'clear_flags';
-
-    if (autoCount > 0) {
-      const proceed = await showAppConfirm(fmt(T.autoAddedContinue, { count: String(autoCount) }));
-      if (!proceed) return;
-      const deleteRows = await showAppConfirm(T.deleteAutoAdded);
-      modeInput.value = deleteRows ? 'delete_auto_added' : 'clear_flags';
-      form.submit();
-      return;
-    }
-
-    const ok = await showAppConfirm(T.clearReviewFlags);
-    if (ok) form.submit();
-  });
-});
-
-document.querySelectorAll('.btn-spotlight').forEach((btn) => {
-  btn.addEventListener('mousemove', (e) => {
-    const rect = btn.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    btn.style.setProperty('--x', `${x}px`);
-    btn.style.setProperty('--y', `${y}px`);
-  });
-});
-
-refreshPending();
 </script>
 {% endblock %}

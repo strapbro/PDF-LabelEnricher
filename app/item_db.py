@@ -4,6 +4,7 @@ import csv
 import json
 import re
 import shutil
+import tempfile
 from datetime import datetime, timedelta
 from dataclasses import dataclass
 from pathlib import Path
@@ -289,17 +290,17 @@ class ItemDB:
         if not self.csv_path.exists():
             return None
         try:
-            text = self.csv_path.read_text(encoding="utf-8-sig", errors="ignore").strip()
+            has_data = self.csv_path.stat().st_size > 0
         except Exception:
-            text = ""
-        if not text:
+            has_data = False
+        if not has_data:
             return None
 
         self.backups_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         dst = self.backups_dir / f"items_{stamp}.csv"
         try:
-            shutil.copy2(self.csv_path, dst)
+            shutil.copyfile(self.csv_path, dst)
         except Exception:
             return None
 
@@ -330,6 +331,37 @@ class ItemDB:
 
     def create_backup_now(self) -> Path | None:
         return self._backup_current_csv()
+
+    def replace_from_upload(self, stream) -> Path | None:
+        """Validate the transfer before backing up and atomically replacing the live CSV."""
+        with tempfile.TemporaryDirectory(dir=self.csv_path.parent) as folder:
+            candidate = Path(folder) / "items.csv"
+            with candidate.open("wb") as output:
+                shutil.copyfileobj(stream, output)
+            with candidate.open("r", encoding="utf-8-sig", newline="") as source:
+                header = source.readline()
+                source.seek(0)
+                delimiter = "\t" if header.count("\t") > header.count(",") else ","
+                rows = csv.reader(source, delimiter=delimiter, strict=True)
+                columns = next(rows, [])
+                if not any(key in columns for key in ("item_id", "ebay_item_number", "amazon_sku", "amazon_asin", "walmart_sku")):
+                    raise ValueError("Missing item identifiers")
+                records = [row for row in rows if row]
+                if any(len(row) != len(columns) for row in records):
+                    raise ValueError("Incomplete item records")
+            if delimiter == "\t":
+                with candidate.open("w", encoding="utf-8", newline="") as output:
+                    writer = csv.writer(output)
+                    writer.writerow(columns)
+                    writer.writerows(records)
+            if not ItemDB(candidate, self.defaults).load_rows():
+                raise ValueError("No readable items")
+            backup = self.create_backup_now()
+            if not backup and self.csv_path.exists() and self.csv_path.stat().st_size:
+                raise OSError("Backup failed")
+            candidate.replace(self.csv_path)
+            self._cached_sig = None
+            return backup
 
     def _row_identity(self, row: dict[str, str]) -> str:
         parts = [
@@ -586,7 +618,7 @@ class ItemDB:
                 row["show_qty"] = "1"
                 row["show_total_paid"] = "1"
                 row["show_location"] = "1"
-                if source_page == "review":
+                if source_page == "review" and form.get(prefix + "_keep_review") != "1":
                     row["needs_review"] = "0"
                     row["needs_review_reason"] = ""
                 row.update(_normalize_row(row))
@@ -664,7 +696,7 @@ class ItemDB:
                 row["show_qty"] = "1"
                 row["show_total_paid"] = "1"
                 row["show_location"] = "1"
-                if source_page == "review":
+                if source_page == "review" and any(key.startswith(prefix) for key in form) and form.get(prefix + "keep_review") != "1":
                     row["needs_review"] = "0"
                     row["needs_review_reason"] = ""
                 row.update(_normalize_row(row))
@@ -1196,8 +1228,9 @@ class ItemDB:
         reason = str(row.get("needs_review_reason", "") or "").strip().lower()
         return reason.startswith("auto-added from batch")
 
-    def auto_added_review_count(self) -> int:
-        return sum(1 for row in self.load_rows() if str(row.get("needs_review", "0")).strip() == "1" and self._is_auto_added_review_row(row))
+    def auto_added_review_count(self, rows: Iterable[dict[str, str]] | None = None) -> int:
+        rows = self.load_rows() if rows is None else rows
+        return sum(1 for row in rows if str(row.get("needs_review", "0")).strip() == "1" and self._is_auto_added_review_row(row))
 
     def clear_needs_review_with_mode(self, mode: str = "clear_flags") -> dict[str, int]:
         rows = self.load_rows()
@@ -1221,31 +1254,3 @@ class ItemDB:
         if cleared or deleted:
             self.save_rows(kept, action=("clear_needs_review_delete_auto" if delete_auto else "clear_needs_review_flags"))
         return {"cleared": cleared, "deleted": deleted}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

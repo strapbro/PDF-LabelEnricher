@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import logging
 import re
@@ -271,7 +272,7 @@ class BatchManager:
         labels = self._find_label_pdfs(files)
         ebay_csv = self._find_ebay_csv(files)
         amazon_txt = self._find_amazon_txt(files)
-        unresolved = self._load_unresolved_queue()
+        unresolved = self._load_unresolved_queue(refresh_identity=False)
 
         zip_count = len([p for p in files if p.suffix.lower() == ".zip"])
         pdf_count = len([p for p in files if p.suffix.lower() == ".pdf"])
@@ -681,6 +682,16 @@ class BatchManager:
             "orders_partition": orders_partition,
             "order_counts": order_counts,
         }
+
+    def print_input_digest(self) -> str:
+        """UI preferences and approving a flag alone do not change printed data."""
+        config = {k: v for k, v in self.settings.config.items() if k != "ui"}
+        items = [
+            {k: v for k, v in row.items() if k not in ("needs_review", "needs_review_reason", "last_seen")}
+            for row in self.item_db.load_rows()
+        ]
+        data = json.dumps([config, items], sort_keys=True, default=str).encode("utf-8")
+        return hashlib.sha256(data).hexdigest()
 
     def process_batch(self, duplicate_action: str = "confirm") -> dict[str, Any]:
         if duplicate_action not in ("confirm", "skip", "include"):
@@ -1118,6 +1129,7 @@ class BatchManager:
             if str(row.get("label_pdf", "")).startswith(str(source_dir)):
                 row["source_id"] = source.get("source_id", "")
                 row["source"] = source
+        report["print_input_digest"] = self.print_input_digest()
         atomic_write_json(batch_dir / "batch_report.json", report)
         self._save_unresolved_queue(unresolved_queue)
         self._archive_inputs(files, archive_dir)
@@ -1790,7 +1802,7 @@ class BatchManager:
         if unzipped.exists():
             shutil.rmtree(unzipped, ignore_errors=True)
 
-    def _load_unresolved_queue(self) -> list[dict[str, Any]]:
+    def _load_unresolved_queue(self, *, refresh_identity: bool = True) -> list[dict[str, Any]]:
         if not self.unresolved_queue_path.exists():
             return []
         try:
@@ -1800,6 +1812,9 @@ class BatchManager:
 
         if not isinstance(rows, list):
             return []
+
+        if not refresh_identity:
+            return rows
 
         for row in rows:
             if not isinstance(row, dict):
@@ -2221,6 +2236,8 @@ class BatchManager:
 
         source_batch_dir = archive.parent
         result = self.process_batch(duplicate_action="include")
+        if not result.get("ok"):
+            return result
         reapplied = self._reapply_resolution_overrides(source_batch_dir)
         result["reapplied_resolutions"] = int(reapplied.get("applied", 0) or 0)
         result["remaining_resolution_overrides"] = int(reapplied.get("remaining", 0) or 0)
@@ -2269,6 +2286,8 @@ class BatchManager:
 
         source_batch_dir = archive.parent
         result = self.process_batch(duplicate_action="include")
+        if not result.get("ok"):
+            return result
         reapplied = self._reapply_resolution_overrides(source_batch_dir)
         result["reapplied_resolutions"] = int(reapplied.get("applied", 0) or 0)
         result["remaining_resolution_overrides"] = int(reapplied.get("remaining", 0) or 0)
@@ -2309,6 +2328,7 @@ class BatchManager:
         return {
             "batch_dir": str(batch_dir),
             "summary": report.get("summary", {}),
+            "print_input_digest": report.get("print_input_digest", ""),
             "errors": errors,
             "unresolved": unresolved,
             "matched": matched,

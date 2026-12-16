@@ -47,7 +47,7 @@ class ProcessingPerformanceTests(unittest.TestCase):
 class InitialThemeTests(unittest.TestCase):
     def test_saved_theme_is_available_before_the_external_stylesheet(self):
         environment = Environment(loader=FileSystemLoader(Path(__file__).resolve().parents[1] / "templates"))
-        for theme, background in (("light", "#eef5f4"), ("dark", "#06101f")):
+        for theme, background in (("light", "#f6f7fa"), ("dark", "#10131b")):
             with self.subTest(theme=theme):
                 html = environment.get_template("base.html").render(ui_theme_mode=theme, tr=lambda text: text)
                 self.assertIn(f'<meta name="color-scheme" content="{theme}">', html)

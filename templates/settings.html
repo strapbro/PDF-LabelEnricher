@@ -1,9 +1,17 @@
 {% extends "base.html" %}
+{% block title %}{{ tr("Layout & Settings") }}{% endblock %}
 {% block content %}
-<section class="card">
-  <h2>{{ tr("Layout + Live Preview") }}</h2>
-  <p class="settings-intro">{{ tr("Build the printed lines the same way they should appear on paper. Drag fields into each line, reorder them, and the preview updates live.") }}</p>
+<section class="settings-page">
 
+  <div class="settings-bar">
+    <select aria-label="{{ tr('Layout & Settings') }}" id="settingsJump">
+      <option value="" disabled selected>{{ tr("Jump to section…") }}</option>
+      {% for text in ['UI Preferences','Placement','Side Margins (L/R)','Spill Margins (T/B)','Font + Wrapping','Summary Fallback Page','Batch Output Sorting','Line Builder','Live Preview'] %}
+      <option value="section-{{ loop.index }}">{{ tr(text) }}</option>
+      {% endfor %}
+    </select>
+    <button id="saveSettingsBtn" class="btn btn-secondary save-btn save-passive" form="layoutForm" type="submit">{{ tr("Save Changes") }}</button>
+  </div>
   <div class="settings-split">
     <div class="settings-left">
       <form id="layoutForm" action="/settings/save" method="post">
@@ -12,7 +20,7 @@
         <input type="hidden" name="line_groups_csv" id="line_groups_csv" value="{{ ui.line_groups_csv }}">
 
         <div class="settings-grid">
-          <div class="settings-box">
+          <div id="section-1" class="settings-box">
             <div class="box-title">{{ tr("UI Preferences") }}</div>
             <label><span>{{ tr("Settings language") }}</span>
               <select name="ui_language_mode" id="ui_language_mode">
@@ -38,7 +46,7 @@
             <p class="builder-help settings-builder-note">{{ tr("Theme and font mode change the app UI only. Label PDF overlay text stays readable.") }}</p>
           </div>
 
-          <div class="settings-box">
+          <div id="section-2" class="settings-box">
             <div class="box-title">{{ tr("Placement") }}</div>
             <label>{{ tr("Primary margin pair") }}
               <select name="margin_direction" id="margin_direction">
@@ -49,17 +57,17 @@
 
             <label>{{ tr("Overflow path") }}
               <select name="margin_mode" id="margin_mode">
-                <option value="both" {% if ui.margin_mode == 'both' %}selected{% endif %}>{{ tr("Use both front margins, then spill onward") }}</option>
-                <option value="single" {% if ui.margin_mode == 'single' %}selected{% endif %}>{{ tr("Use one front margin, then spill to blank half/page") }}</option>
+                <option value="both" {% if ui.margin_mode == 'both' %}selected{% endif %}>{{ tr("Both margins, then overflow") }}</option>
+                <option value="single" {% if ui.margin_mode == 'single' %}selected{% endif %}>{{ tr("One margin, then blank half/page") }}</option>
               </select>
             </label>
-            <p class="builder-help placement-help">{{ tr("Left/Right on half-sheet labels flows: left -> right -> top spill -> bottom spill -> blank half/page. Top/Bottom uses the same idea without the side spill step.") }}</p>
+            <p class="builder-help placement-help">{{ tr("Half-sheet overflow uses left, right, top and bottom in order, then the blank half or next page. Top + Bottom skips the sides.") }}</p>
 
             <label>{{ tr("Where should the text appear?") }}
               <select name="render_mode" id="render_mode">
                 <option value="margin" {% if ui.render_mode == 'margin' %}selected{% endif %}>{{ tr("Front margins only") }}</option>
                 <option value="backside" {% if ui.render_mode == 'backside' %}selected{% endif %}>{{ tr("Blank half/page only") }}</option>
-                <option value="both" {% if ui.render_mode == 'both' %}selected{% endif %}>{{ tr("Front margins + duplicate on blank half/page") }}</option>
+                <option value="both" {% if ui.render_mode == 'both' %}selected{% endif %}>{{ tr("Front and blank half/page") }}</option>
               </select>
             </label>
 
@@ -83,10 +91,10 @@
             </label>
           </div>
 
-          <div class="settings-box">
+          <div id="section-3" class="settings-box">
             <div class="box-title">{{ tr("Side Margins (L/R)") }}</div>
             <label>{{ tr("Margin strip thickness (points)") }}
-              <input type="number" name="strip_thickness" id="strip_thickness" value="{{ ui.strip_thickness }}" min="4" max="180">
+              <input type="number" name="strip_thickness" id="strip_thickness" value="{{ ui.strip_thickness }}" min="4" max="{{ [180, ui.strip_thickness]|max }}">
             </label>
 
             <label>{{ tr("Distance from page edge (top/bottom) (points)") }}
@@ -106,10 +114,10 @@
             </label>
           </div>
 
-          <div class="settings-box">
+          <div id="section-4" class="settings-box">
             <div class="box-title">{{ tr("Spill Margins (T/B)") }}</div>
             <label>{{ tr("Top/bottom overflow strip thickness (points)") }}
-              <input type="number" name="spill_strip_thickness" id="spill_strip_thickness" value="{{ ui.spill_strip_thickness }}" min="4" max="180">
+              <input type="number" name="spill_strip_thickness" id="spill_strip_thickness" value="{{ ui.spill_strip_thickness }}" min="4" max="{{ [180, ui.spill_strip_thickness]|max }}">
             </label>
 
             <label>{{ tr("Top/bottom overflow distance from page edge (points)") }}
@@ -134,7 +142,7 @@
             <p class="builder-help settings-builder-note-compact">{{ tr("When item count exceeds this and text overflows all front margins, items are paired 2-per-line to save space.") }}</p>
           </div>
 
-          <div class="settings-box">
+          <div id="section-5" class="settings-box">
             <div class="box-title">{{ tr("Font + Wrapping") }}</div>
             <label>{{ tr("Font size") }}
               <input type="number" name="font_size" id="font_size" value="{{ ui.font_size }}" min="8" max="32">
@@ -174,7 +182,7 @@
             </label>
           </div>
 
-          <div class="settings-box">
+          <div id="section-6" class="settings-box">
             <div class="box-title">{{ tr("Summary Fallback Page") }}</div>
             <label>{{ tr("Append summary page after more than this many items") }}
               <input type="number" name="summary_page_min_items" id="summary_page_min_items" value="{{ ui.summary_page_min_items }}" min="0" max="200">
@@ -252,7 +260,7 @@
             </label>
           </div>
 
-          <div class="settings-box">
+          <div id="section-7" class="settings-box">
             <div class="box-title">{{ tr("Batch Output Sorting") }}</div>
             <label>{{ tr("Combined PDF sort mode") }}
               <select name="output_sort_mode">
@@ -324,7 +332,7 @@
           </div>
         </div>
 
-        <div class="settings-box line-builder-box">
+        <div id="section-8" class="settings-box line-builder-box">
           <div class="box-title">{{ tr("Line Builder") }}</div>
           <p class="builder-help">{{ tr("Drag the field chips into the lines below. Whatever is on Line 1 prints first, then Line 2, and so on. Fields left in the pool are intentionally not printed.") }}</p>
           <div class="builder-pool-wrap">
@@ -334,17 +342,16 @@
           <div id="lineBuilder" class="line-builder"></div>
         </div>
 
-        <button id="saveSettingsBtn" class="btn btn-secondary save-btn save-passive" type="submit">{{ tr("Save") }}</button>
       </form>
     </div>
 
-    <div class="settings-right">
+    <div id="section-9" class="settings-right card">
       <h3 class="settings-preview-title">{{ tr("Live Preview") }}</h3>
       {% if labels and labels|length > 0 %}
       <label>{{ tr("Preview using label file") }}
         <select id="preview_label_pdf" style="max-width:100%;">
           {% for p in labels %}
-          <option value="{{ p }}">{{ p }}</option>
+          <option value="{{ p }}" title="{{ p }}">{{ p.name }}</option>
           {% endfor %}
         </select>
       </label>
@@ -359,46 +366,12 @@
   </div>
 </section>
 
-<style>
-.settings-intro { font-size: 13px; color: #55665a; margin-top: 4px; }
-.settings-split { display: grid; grid-template-columns: minmax(0, 1fr) 560px; gap: 18px; align-items: start; }
-.settings-right { position: sticky; top: 12px; }
-.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(260px, 1fr)); gap: 12px; }
-.settings-box { border: 1px solid rgba(88, 129, 87, 0.16); border-radius: 16px; background: rgba(255,255,255,0.54); padding: 14px; }
-.box-title { font-size: 14px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: #335244; margin-bottom: 10px; }
-.line-builder-box { margin-top: 12px; }
-.builder-help, .preview-help { font-size: 13px; color: #56675a; margin: 0 0 10px; }
-.builder-pool-wrap { margin-bottom: 12px; }
-.builder-label { font-weight: 700; font-size: 12px; color: #44624f; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
-.line-builder { display: grid; gap: 10px; }
-.line-row { border: 1px dashed rgba(88, 129, 87, 0.34); border-radius: 14px; background: rgba(244, 249, 245, 0.72); padding: 10px; }
-.line-row-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
-.line-row-title { font-weight: 700; color: #2f4d3d; }
-.line-dropzone { min-height: 50px; border: 1px dashed rgba(88, 129, 87, 0.26); border-radius: 12px; background: rgba(255,255,255,0.58); padding: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.line-dropzone.drag-over { border-color: rgba(53, 166, 103, 0.7); background: rgba(210, 246, 221, 0.55); }
-.field-pill { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 8px 12px; border: 1px solid rgba(72, 111, 87, 0.22); background: linear-gradient(180deg, rgba(255,255,255,0.88), rgba(232, 243, 235, 0.92)); color: #274032; font-weight: 700; cursor: grab; user-select: none; }
-.field-pill small { font-size: 11px; font-weight: 700; color: #5a6c60; }
-.field-pill button { border: 0; background: transparent; color: #5c6e61; font-weight: 700; cursor: pointer; padding: 0; }
-.empty-hint { color: #809084; font-size: 13px; }
-.clear-line-btn { border: 0; border-radius: 999px; background: rgba(58, 90, 64, 0.12); color: #365040; padding: 6px 12px; font-weight: 700; cursor: pointer; }
-.sort-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
-.sort-grid.compact { margin: 8px 0; }
-.preview-frame { border: 1px solid #d8dfd1; background: rgba(250,250,250,0.88); padding: 10px; border-radius: 16px; overflow: auto; }
-.preview-image { max-width: 100%; height: auto; display: block; }
-.save-btn { min-width: 160px; margin-top: 12px; }
-.save-passive { opacity: 0.68; filter: saturate(0.72); }
-.sort-disabled { opacity: 0.48; }
-@media (max-width: 1400px) {
-  .settings-split { grid-template-columns: 1fr; }
-  .settings-right { position: static; }
-}
-@media (max-width: 900px) {
-  .settings-grid { grid-template-columns: 1fr; }
-  .sort-grid { grid-template-columns: 1fr; }
-}
-</style>
 
 <script>
+document.getElementById('settingsJump').addEventListener('change', e => {
+  document.getElementById(e.target.value).scrollIntoView({ block: 'start' });
+  e.target.value = '';
+});
 (function () {
   const form = document.getElementById('layoutForm');
   const img = document.getElementById('livePreviewImg');
@@ -758,6 +731,8 @@
   });
   form.addEventListener('submit', () => {
     serializeLayout();
+    // Disabled custom sort fields would otherwise be reset on an unrelated save.
+    form.querySelectorAll('.sort-disabled :disabled').forEach(field => { field.disabled = false; });
     setSaveDirty(false);
   });
   if (labelSel) labelSel.addEventListener('change', queueRefresh);

@@ -1,7 +1,7 @@
 ﻿{% extends "base.html" %}
+{% block title %}{{ tr("Confirm Reprocess Previous Batch") }}{% endblock %}
 {% block content %}
-<section class="card">
-  <h2>{{ tr("Confirm Reprocess Previous Batch") }}</h2>
+<section class="card reprocess-confirm">
   {% if preview and preview.ok %}
   <p>{{ tr("This will clear current staged files, restage files from the latest archived batch, then process again.") }}</p>
   <p><strong>{{ tr("Source Batch:") }}</strong> {{ preview.batch_dir }}</p>
@@ -16,7 +16,7 @@
       {% endfor %}
     </ul>
     {% if preview_more_count > 0 %}
-    <div style="margin-top:6px;color:#4c5f50;">{{ tr("... and {count} more file(s)", count=preview_more_count) }}</div>
+    <div style="margin-top:6px;">{{ tr("... and {count} more file(s)", count=preview_more_count) }}</div>
     {% endif %}
   </div>
   {% endif %}
@@ -28,7 +28,7 @@
     <a class="btn btn-lg btn-secondary" href="/">{{ tr("Cancel") }}</a>
   </div>
   {% else %}
-  <p style="color:#7d4f4f;"><strong>{{ tr("Cannot reprocess:") }}</strong> {{ tr(preview.error if preview else 'No preview available') }}</p>
+  <p style=""><strong>{{ tr("Cannot reprocess:") }}</strong> {{ tr(preview.error if preview else 'No preview available') }}</p>
   <a class="btn btn-md btn-secondary" href="/">{{ tr("Back to Dashboard") }}</a>
   {% endif %}
 </section>
