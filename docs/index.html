@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Add picking details to shipping labels on Windows. Connect an existing installation to one shared item database in Google Drive.">
+  <meta name="referrer" content="no-referrer">
+  <title>PDF Label Enricher for Windows</title>
+  <link rel="icon" href="label.svg">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="label.svg" width="34" height="34" alt="">PDF Label Enricher</a>
+    <nav aria-label="Main">
+      <a href="./#connect">Drive setup</a>
+      <a href="https://github.com/strapbro/PDF-LabelEnricher">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <div>
+        <p class="kicker">Windows app</p>
+        <h1>PDF Label Enricher</h1>
+        <p>Print the bin location, item name, and quantity on each shipping label. The app matches Amazon, eBay, and Walmart orders on your PC.</p>
+        <a class="action" href="https://github.com/strapbro/PDF-LabelEnricher#first-time-setup">Install on Windows <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="sample" aria-hidden="true">
+        <div class="paper">
+          <div class="stamp"><span>Bin</span> B-12</div>
+          <div class="item">Blue cap <b>× 2</b></div>
+          <div class="bars"></div>
+        </div>
+      </div>
+    </section>
+    <section id="connect" class="guide">
+      <h2>Share an item database across PCs</h2>
+      <p>Google Drive sync is optional. Your team needs one shared <code>items.csv</code> file. Labels and order reports stay on each PC.</p>
+      <h3>Connect once on each PC</h3>
+      <ol>
+        <li>Get the Google setup file from your team lead. Ask for <strong>Editor</strong> access to the shared CSV.</li>
+        <li>Open <strong>Item Database</strong> and select <strong>Connect Google Drive</strong>. Choose the setup file ending in <code>.json</code>.</li>
+        <li>Click <strong>Sign in and choose a CSV</strong>. Use your own Google account and select the team's shared <code>items.csv</code>.</li>
+        <li>Click <strong>Sync items.csv</strong>. On a new, empty PC, choose <strong>Use Drive copy</strong> if prompted.</li>
+      </ol>
+      <h3>Switch PCs</h3>
+      <p>Save your edits, click <strong>Sync items.csv</strong>, and wait for confirmation. On the next PC, click <strong>Sync items.csv</strong> before you edit. The app skips sync at startup.</p>
+      <aside><strong>Both copies changed?</strong> Click <strong>Cancel</strong> if you need edits from both files. Compare them with your team lead. Picking one replaces the entire other file after a backup.</aside>
+    </section>
+  </main>
+  <footer>
+    <a href="./">Home</a>
+    <a href="privacy.html">Privacy policy</a>
+    <a href="terms.html">Terms of service</a>
+  </footer>
+</body>
+</html>

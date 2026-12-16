@@ -212,6 +212,8 @@ Once connected, click **Sync items.csv** on the dashboard **before starting** an
 
 #### One-time Google Drive setup
 
+If your team already has a setup file, follow the [guide for each Windows PC](https://strapbro.github.io/PDF-LabelEnricher/#connect). Only the person setting up Google Cloud for the team needs to create a client. See the [privacy policy](https://strapbro.github.io/PDF-LabelEnricher/privacy.html) and [terms of service](https://strapbro.github.io/PDF-LabelEnricher/terms.html).
+
 1. Save the current database and choose **Item Database → Download items.csv**. Upload that file to Drive once. Keep the CSV format. Share the single file with each operator as an **Editor**. Start with a disposable copy to verify the handoff. Everyone must pick the same file. A new upload can have a different file ID.
 2. Enable the [Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and [Google Picker API](https://console.cloud.google.com/apis/library/picker.googleapis.com) in the same Google Cloud project. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), set up the audience and add test users if required. Select only the [drive.file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
 3. Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client. Download its JSON and provide it privately to each PC. Keep it outside the repository. External apps left in [Testing](https://developers.google.com/identity/protocols/oauth2#expiration) normally require another sign-in after seven days.

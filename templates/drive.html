@@ -47,8 +47,12 @@
     <details {% if not drive_connected or not drive_title %}open{% endif %}>
       <summary>{{ tr("Reconnect Google Drive" if drive_connected else "Connect Google Drive") }}{{ icon("down", 15) }}</summary>
       <p>{{ tr("Sign in with your own account and select the shared items.csv. Connecting leaves both copies unchanged.") }}</p>
+      <p class="muted">{{ tr("Sync reads and updates the selected CSV. Backups stay on this PC.") }}
+        <a href="https://strapbro.github.io/PDF-LabelEnricher/privacy.html" target="_blank" rel="noreferrer">{{ tr("Privacy policy") }}</a> ·
+        <a href="https://strapbro.github.io/PDF-LabelEnricher/terms.html" target="_blank" rel="noreferrer">{{ tr("Terms of service") }}</a>
+      </p>
       <form action="/items/drive/connect" method="post" enctype="multipart/form-data">
-        <label>{{ tr("Desktop app JSON from your team") }}
+        <label>{{ tr("Setup file from your team (.json)") }}
           <input type="file" accept=".json,application/json" name="client" required>
         </label>
         <button class="btn btn-primary" type="submit">{{ tr("Sign in and choose a CSV") }}{{ icon("arrow", 16) }}</button>

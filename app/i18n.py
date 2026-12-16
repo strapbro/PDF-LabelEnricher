@@ -1432,7 +1432,12 @@ _WORKSPACE_TEXT = {
     "Sync items.csv": ("items.csv 동기화", "同步 items.csv", "同步 items.csv"),
     "Sign in and choose a CSV": ("로그인하고 CSV 선택", "登录并选择 CSV", "登入並選擇 CSV"),
     "First setup for the team": ("팀 최초 설정", "团队初始设置", "團隊初始設定"),
-    "Desktop app JSON from your team": ("팀에서 받은 데스크톱 앱 JSON", "团队提供的桌面应用 JSON", "團隊提供的桌面應用程式 JSON"),
+    "Setup file from your team (.json)": ("팀에서 받은 설정 파일(.json)", "团队提供的设置文件 (.json)", "團隊提供的設定檔 (.json)"),
+    "Privacy policy": ("개인정보 처리방침", "隐私政策", "隱私權政策"),
+    "Terms of service": ("서비스 약관", "服务条款", "服務條款"),
+    "Sync reads and updates the selected CSV. Backups stay on this PC.": (
+        "동기화 시 선택한 CSV 파일을 읽고 업데이트합니다. 백업은 이 PC에 저장됩니다.",
+        "同步会读取和更新所选的 CSV 文件。备份保存在此电脑上。", "同步會讀取並更新所選的 CSV 檔案。備份儲存在這台電腦上。"),
     "Clients": ("클라이언트", "客户端", "用戶端"),
     "This PC": ("이 PC", "这台电脑", "這台電腦"),
     "{count} items": ("상품 {count}개", "{count} 件商品", "{count} 件商品"),
