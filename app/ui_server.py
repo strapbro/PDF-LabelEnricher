@@ -28,6 +28,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .batch_history import batch_sort_time, read_batch_report
 from .batch_manager import BatchManager
+from .drive_sync import DriveError, DriveSync
 from .i18n import normalize_ui_language, translate_ui
 from .label_text_extractor import extract_label_signals
 from .label_sources import extract_archives, prepare_label_sources, staged_files
@@ -42,6 +43,10 @@ settings = SettingsManager()
 setup_logging(settings.logs_folder / "label_enricher.log")
 batch_manager = BatchManager(settings)
 item_db = batch_manager.item_db
+drive = DriveSync(item_db)
+
+# The desktop OAuth redirect carries a single-use code. Keep it out of access logs.
+logging.getLogger("uvicorn.access").addFilter(lambda record: "state=" not in record.getMessage())
 
 
 def _ui_context(request: Request) -> dict[str, Any]:
@@ -49,6 +54,7 @@ def _ui_context(request: Request) -> dict[str, Any]:
     ui = settings.config.get("ui", {}) or {}
     lang = _current_ui_lang()
     return {
+        "drive_connected": drive.path.is_file(),
         "comic_mode": bool(ui.get("comic_mode", False)),
         "ui_font_mode": str(ui.get("font_mode") or "default"),
         "ui_theme_mode": str(ui.get("theme_mode") or "dark"),
@@ -2031,8 +2037,67 @@ def create_app() -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=str(settings.resource_dir / "static")), name="static")
 
+    def drive_error(error: Exception):
+        if isinstance(error, DriveError):
+            return _redirect_ui("/items/drive", str(error))
+        return _redirect_ui("/items/drive", "Sync could not finish. Check both files and close any open spreadsheets.")
+
+    @app.get("/items/drive", response_class=HTMLResponse)
+    def drive_page(request: Request, msg: str = ""):
+        title = ""
+        if drive.path.is_file():
+            try:
+                title = drive.title()
+            except (DriveError, OSError, ValueError, KeyError):
+                msg = msg or _ui("Windows could not access the saved sign-in. Reconnect Google Drive.")
+        return _templates().TemplateResponse(request=request, name="drive.html", context={
+            "message": msg, "drive_title": title,
+        })
+
+    @app.post("/items/drive/{action}")
+    def drive_action(request: Request, action: str, client: UploadFile | None = File(None),
+                     choice: str = Form(""), snapshot: str = Form(""), back: str = Form("items")):
+        # Only accept a form posted from this exact local app instance.
+        origin = f"http://127.0.0.1:{request.scope['server'][1]}"
+        if request.headers.get("origin") != origin or str(request.base_url) != origin + "/":
+            return _redirect_ui("/items/drive", "Open the app from the Windows launcher to use Google Drive.")
+        try:
+            if action == "connect" and client:
+                url, state = drive.begin(client.file.read(16384), origin + "/")
+                response = RedirectResponse(url, status_code=303, headers={"Referrer-Policy": "no-referrer"})
+                response.set_cookie("drive_state", state, max_age=600, httponly=True, samesite="lax")
+                return response
+            if action == "disconnect":
+                drive.disconnect()
+                return _redirect_ui("/items", "Google Drive disconnected on this PC.")
+            if action != "sync":
+                return _redirect_ui("/items/drive", "Choose the Desktop app JSON downloaded from Google Cloud.")
+            result = drive.sync(choice, snapshot)
+            if "snapshot" in result:
+                return _templates().TemplateResponse(request=request, name="drive.html",
+                    context={"comparison": result}, headers={"Cache-Control": "no-store"})
+            messages = {"drive": "Updated this PC from Drive. The previous local copy was backed up.",
+                        "local": "Saved items.csv to Drive. The previous Drive copy was backed up.",
+                        "equal": "This PC and Drive already match."}
+            target = {"dashboard": "/", "review": "/items/review"}.get(back, "/items")
+            return _redirect_ui(target, messages[result["action"]])
+        except (DriveError, OSError, ValueError, KeyError, csv.Error) as error:
+            return drive_error(error)
+
     @app.get("/", response_class=HTMLResponse)
     def dashboard(request: Request, msg: str = "", stale_open: int = 0, open_pdf: str = ""):
+        query = request.query_params
+        if "state" in query and ("code" in query or "error" in query):
+            try:
+                drive.finish(query["state"], request.cookies.get("drive_state", ""),
+                             query.get("code", ""), query.get("picked_file_ids", ""))
+                response = _redirect_ui("/items/drive", "Drive connected. Sync to compare both copies.")
+            except (DriveError, OSError, ValueError, KeyError, csv.Error) as error:
+                response = drive_error(error)
+            response.delete_cookie("drive_state")
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Cache-Control"] = "no-store"
+            return response
         status = batch_manager.scan_inputs()
         latest_batch = batch_manager.latest_batch_snapshot()
         review = [r for r in item_db.load_rows() if str(r.get("needs_review", "0")).strip() == "1"]

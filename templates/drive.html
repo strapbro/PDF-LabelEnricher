@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Sync items.csv") }}{% endblock %}
+{% block content %}
+<section class="card drive-setup">
+  {% if comparison %}
+    <h2>{{ tr("Both copies changed") if comparison.conflict else tr("Choose your starting copy") }}</h2>
+    <p>{{ tr("Nothing was replaced. Compare both copies before choosing one. Your choice replaces the other copy after a backup.") }}</p>
+    <div class="drive-copies">
+      {% for key, label, name, count, modified, action, warning in [
+        ('drive', 'Google Drive', comparison.title, comparison.drive_count, comparison.drive_time,
+         'Use Drive copy', 'Back up this PC and replace its items.csv with the Drive copy?'),
+        ('local', 'This PC', 'items.csv', comparison.local_count, comparison.local_time,
+         'Use this PC’s copy', 'Back up the shared file and replace it for everyone using Drive?')
+      ] %}
+        <form class="items-flow-box" method="post" action="/items/drive/sync" data-confirm="{{ tr(warning) }}">
+          <h3>{{ tr(label) }}</h3>
+          <p>{{ name }} · {{ tr("{count} items", count=count) }}</p>
+          <p class="muted"><time datetime="{{ modified }}">{{ modified }}</time></p>
+          <input type="hidden" name="choice" value="{{ key }}">
+          <input type="hidden" name="snapshot" value="{{ comparison.snapshot }}">
+          <button class="btn" type="submit" {% if not count %}disabled{% endif %}>{{ tr(action) }}</button>
+        </form>
+      {% endfor %}
+    </div>
+    <div class="actions">
+      <a class="btn" href="/items">{{ tr("Cancel") }}</a>
+      <a class="btn" href="/items/export">{{ tr("Download items.csv") }}</a>
+      <a class="btn" target="_blank" rel="noreferrer" href="https://drive.google.com/open?id={{ comparison.file_id }}">{{ tr("View Drive copy") }}{{ icon("external", 15) }}</a>
+    </div>
+    <script>
+      document.querySelectorAll('time[datetime]').forEach(el => {
+        const date = new Date(el.dateTime);
+        if (!isNaN(date)) el.textContent = date.toLocaleString();
+      });
+    </script>
+  {% else %}
+    {% if drive_connected %}
+      <div class="section-head">
+        <h2>{{ tr("Google Drive") }}{% if drive_title %} · {{ drive_title }}{% endif %}</h2>
+        {% include "sync_button.html" %}
+      </div>
+      <p>{{ tr("Sync before you start and after you finish. If both copies changed, you choose which to keep.") }}</p>
+      <form method="post" action="/items/drive/disconnect" data-confirm="{{ tr('Disconnect this PC? Both copies of items.csv will stay in place.') }}">
+        <button class="btn btn-sm" type="submit">{{ tr("Disconnect this PC") }}</button>
+      </form>
+    {% endif %}
+    <details {% if not drive_connected or not drive_title %}open{% endif %}>
+      <summary>{{ tr("Reconnect Google Drive" if drive_connected else "Connect Google Drive") }}{{ icon("down", 15) }}</summary>
+      <p>{{ tr("Sign in with your own account and select the shared items.csv. Connecting leaves both copies unchanged.") }}</p>
+      <form action="/items/drive/connect" method="post" enctype="multipart/form-data">
+        <label>{{ tr("Desktop app JSON from your team") }}
+          <input type="file" accept=".json,application/json" name="client" required>
+        </label>
+        <button class="btn btn-primary" type="submit">{{ tr("Sign in and choose a CSV") }}{{ icon("arrow", 16) }}</button>
+      </form>
+      <details>
+        <summary>{{ tr("First setup for the team") }}{{ icon("down", 15) }}</summary>
+        <ol>
+          <li>{{ tr("Upload a current items.csv to Drive once. Share that file with each operator as an Editor. Keep it as a CSV.") }}</li>
+          <li>{{ tr("In one Google Cloud project, enable both APIs.") }}
+            <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer">Google Drive API</a> ·
+            <a href="https://console.cloud.google.com/apis/library/picker.googleapis.com" target="_blank" rel="noreferrer">Google Picker API</a></li>
+          <li><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">Google Auth Platform</a> ·
+            {{ tr("Configure the audience and add operators as test users if required. Request only the drive.file scope.") }}</li>
+          <li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">{{ tr("Clients") }}</a> ·
+            {{ tr("Create a Desktop app client. Download its JSON and provide it privately to each PC.") }}</li>
+        </ol>
+        <p class="muted">{{ tr("External apps in Testing require sign-in again after seven days.") }}</p>
+      </details>
+    </details>
+  {% endif %}
+</section>
+{% endblock %}

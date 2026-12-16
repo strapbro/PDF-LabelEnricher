@@ -208,6 +208,25 @@ Typical uses:
 
 ### Moving between PCs
 
+Once connected, click **Sync items.csv** on the dashboard **before starting** and **after saving your work**. Wait for the result before switching PCs. Everyone signs in with their own Google account. Drive for desktop is optional. You can keep using [manual transfers](#manual-transfers) without Google setup.
+
+#### One-time Google Drive setup
+
+1. Save the current database and choose **Item Database → Download items.csv**. Upload that file to Drive once. Keep the CSV format. Share the single file with each operator as an **Editor**. Start with a disposable copy to verify the handoff. Everyone must pick the same file. A new upload can have a different file ID.
+2. Enable the [Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and [Google Picker API](https://console.cloud.google.com/apis/library/picker.googleapis.com) in the same Google Cloud project. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), set up the audience and add test users if required. Select only the [drive.file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+3. Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** client. Download its JSON and provide it privately to each PC. Keep it outside the repository. External apps left in [Testing](https://developers.google.com/identity/protocols/oauth2#expiration) normally require another sign-in after seven days.
+4. On each Windows PC use the normal launcher. Open **Item Database → Connect Google Drive**, choose the JSON, then **Sign in and choose a CSV**. Select the shared file in [Google’s desktop picker](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker). Connecting leaves both copies unchanged.
+5. Click **Sync items.csv**. If the initial copies differ, compare their item counts and times, inspect the files if necessary, and choose which to keep. On a new PC with an empty database, choose **Use Drive copy**.
+
+#### What sync does
+
+- Each click compares both files with the last common version by content. If just this PC changed, the app uploads. If only Drive changed, the app downloads. If both changed independently, it stops for a choice and rechecks both files before applying it. The choice replaces the whole file. Cancel to reconcile changes manually. Avoid editing in other tabs or running a batch during a handoff.
+- Only the item database transfers, including review flags. Labels, order reports, settings, unresolved labels and batch history stay local. Nothing syncs at startup.
+- The app saves the prior copy under `backups/items_csv` on the PC performing the sync. Files starting with `items_drive_` are pre-upload Drive copies. Use **Replace main items.csv** to restore a backup. If the network drops, sync again to compare the copies. Drive sync accepts nonempty CSV exports up to 5 MB.
+- **Item Database → Drive link, imports & backups → Manage sync** lets you reconnect or disconnect this PC. The app protects saved sign-in data with [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) under `%LOCALAPPDATA%\LabelEnricher` for this Windows profile and database path. Disconnect removes the local connection. You can also [revoke access at Google](https://myaccount.google.com/connections) and remove access to the shared file.
+
+#### Manual transfers
+
 1. On the PC you are leaving, save any edits in **Item Database**. Choose **Save a copy…** and select a folder that syncs between both PCs, or use **Download items.csv**. Wait for the file to finish syncing or transfer the download yourself.
 2. On the other PC, select or drop the latest saved file, then choose **Replace main items.csv**. The app validates the replacement and backs up the previous file under `backups/items_csv`. Restore a backup through the same replacement control.
 3. If both PCs were edited independently, keep a copy from each before reconciling them. Replacement swaps the whole database. The separate staged import tool adds or updates product information.

@@ -164,7 +164,7 @@ class WorkspaceTests(unittest.TestCase):
         self.print_file.assert_not_called()
 
     def test_queue_resolution_restores_date_and_preserves_damaged_report(self):
-        batch = self.settings.processed_root_folder / "batch_20261118_142043_401033"
+        batch = self.settings.processed_root_folder / "batch_20240102_030405_678900"
         batch.mkdir()
         report = batch / "batch_report.json"
         source = self.root / "sample.pdf"
@@ -178,7 +178,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertFalse((batch / "output_pdfs").exists())
         report.unlink()
         self.assertTrue(self.manager.resolve_unmatched(str(source), ID1)["ok"])
-        self.assertEqual(json.loads(report.read_text())["timestamp"], "20261118_142043_401033")
+        self.assertEqual(json.loads(report.read_text())["timestamp"], "20240102_030405_678900")
         self.assertEqual(self.manager._load_unresolved_queue(), [])
 
     def test_cancel_and_clear_after_duplicate_zip_preserve_other_work(self):
@@ -276,6 +276,31 @@ class WorkspaceTests(unittest.TestCase):
         with fitz.open(match["output_pdf"]) as document:
             self.assertIn("WM-SKU", document[0].get_text())
         self.assert_redirect(ui._queue_guard_redirect(), "/items/review")
+
+    def test_drive_setup_requires_local_origin_and_no_account_for_manual_transfers(self):
+        action = endpoint("/items/drive/{action}")
+        with patch.object(ui, "drive") as drive:
+            drive.path.is_file.return_value = False
+            page = endpoint("/items")(request("/items"))
+            self.assertIn('href="/items/drive"', page.body.decode())
+            self.assertIn('action="/items/replace"', page.body.decode())
+            self.assertIn('href="/items/export"', page.body.decode())
+            self.assertNotIn('action="/items/drive/sync"', page.body.decode())
+            drive.path.is_file.return_value = True
+            dashboard = endpoint("/")(request("/"))
+            self.assertIn('action="/items/drive/sync"', dashboard.body.decode())
+            for origin in (b"https://example.invalid", b"http://127.0.0.1:8081"):
+                req = request("/items/drive/sync")
+                req.scope.update(server=("127.0.0.1", 8080), headers=[
+                    (b"host", b"127.0.0.1:8080"), (b"origin", origin)])
+                self.assert_redirect(action(req, "sync", None, "", "", "dashboard"), "/items/drive")
+            drive.sync.assert_not_called()
+            req = request("/items/drive/sync")
+            req.scope.update(server=("127.0.0.1", 8080), headers=[
+                (b"host", b"127.0.0.1:8080"), (b"origin", b"http://127.0.0.1:8080")])
+            drive.sync.return_value = {"action": "equal"}
+            self.assert_redirect(action(req, "sync", None, "", "", "dashboard"), "/")
+            drive.sync.assert_called_once_with("", "")
 
     def test_invalid_or_unbacked_transfer_leaves_original_bytes_intact(self):
         self.seed_review()

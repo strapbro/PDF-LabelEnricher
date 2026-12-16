@@ -94,7 +94,10 @@
   </section>
 
   <section class="card queues">
-    <h2>{{ tr("Review queues") }}</h2>
+    <div class="section-head">
+      <h2>{{ tr("Review queues") }}</h2>
+      {% if drive_connected %}{% include "sync_button.html" %}{% endif %}
+    </div>
     {% for url, title, note, glyph, count in [
       ('/unprocessed','Unprocessed Queue','Match labels to orders','inbox',status.unresolved_count),
       ('/items/review','Items Needing Review','Check new or incomplete items','box',needs_review_count)
