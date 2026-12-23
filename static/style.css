@@ -307,10 +307,12 @@ th.drag-target-right { box-shadow: inset -3px 0 var(--blue); }
 .col-resize-handle:hover { border-color: var(--blue); }
 td.center, .batch-select-cell { text-align: center; }
 tr:hover > td { background: var(--drop); }
-#itemsTable { table-layout: fixed; min-width: 2040px; }
+#itemsTable { table-layout: fixed; min-width: 2140px; }
 #itemsTable.mode-wide { min-width: 3100px; table-layout: auto; }
 #itemsTable :is(th, td) { padding: 9px 8px; }
-#itemsTable.mode-compact :is(#col-platform, #col-delete) { width: 112px; }
+#itemsTable.mode-compact #col-platform { width: 184px; }
+#itemsTable.mode-compact #col-ebay_item_number { width: 166px; }
+#itemsTable.mode-compact #col-delete { width: 112px; }
 #itemsTable.mode-compact :is(#col-item_title, #col-custom_label) { width: 218px; }
 #itemsTable.mode-compact #col-merge_with { width: 215px; }
 #itemsTable.mode-compact #col-location { width: 128px; }

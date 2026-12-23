@@ -13,6 +13,7 @@ from openpyxl import Workbook
 from app.batch_manager import BatchManager
 from app.label_duplicates import find_duplicate_labels, label_fingerprint
 from app.item_db import ItemDB, ItemRecord
+from app.overlay_renderer import build_compact_overlay_lines, build_overlay_lines
 from app import ui_server
 from app.label_text_extractor import _recipient_address_from_lines
 from test_label_inputs import settings_for, bulk_zip, write_orders, ID1
@@ -42,6 +43,76 @@ def shipping_pdf(path: Path, names=("Jane Sample",), tracking="94001234567812345
 
 
 class WalmartTests(unittest.TestCase):
+    def test_reprocess_uses_custom_label_after_linking_new_walmart_item(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            settings = settings_for(Path(temporary))
+            manager = BatchManager(settings)
+            db = manager.item_db
+            db.save_rows([dict(amazon_sku="WM-SKU", ebay_item_number="123456789012",
+                               custom_label="Vacuum hose", location="A1")])
+            walmart_report(settings.incoming_batch_folder / "PO_Data.xlsx")
+            shipping_pdf(settings.incoming_batch_folder / "label.pdf")
+            original = manager.process_batch()
+            with fitz.open(original["report"]["results"][0]["output_pdf"]) as pdf:
+                self.assertIn("1) WM-SKU", "\n".join(page.get_text() for page in pdf))
+
+            index = db.index()
+            target = db._row_identity(index[("amazon", "WM-SKU")])
+            source = db._row_identity(index[("walmart", "WM-SKU")])
+            self.assertNotEqual(target, source)
+            result = db.update_rows_from_form({"source_page": "items", "row_0_row_key": source,
+                                               "row_0_merge_target_key": target})
+            self.assertEqual(result["merged"], 1)
+            repeated = manager.reprocess_latest_batch()
+            with fitz.open(repeated["report"]["results"][0]["output_pdf"]) as pdf:
+                text = "\n".join(page.get_text() for page in pdf)
+            self.assertIn("1) Vacuum hose", text)
+            self.assertNotIn("WM-SKU", text)
+            self.assertIn("2) WM-SECOND", text)
+
+    def test_linked_walmart_items_print_saved_labels_and_locations_in_combined_pdf(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            settings = settings_for(Path(temporary))
+            settings.config["print_layout"].update(line_groups_csv="qty,label;total,location")
+            manager = BatchManager(settings)
+            manager.item_db.save_rows([
+                dict(walmart_sku="WM-SKU", amazon_sku="WM-SECOND", ebay_item_number="123456789012",
+                     custom_label="Vacuum hose", location="Bin-2"),
+                dict(walmart_sku="WM-SECOND", ebay_item_number="987654321012",
+                     custom_label="Motor", location="Bin-9"),
+            ])
+            walmart_report(settings.incoming_batch_folder / "PO_Data.xlsx")
+            shipping_pdf(settings.incoming_batch_folder / "label.pdf")
+            result = manager.process_batch()
+            self.assertEqual(result["report"]["summary"]["matched"], 1)
+            combined = manager.combine_latest_output_pdfs()
+            with fitz.open(combined["path"]) as document:
+                text = "\n".join(page.get_text() for page in document)
+            for value in ("1) Vacuum hose", "2) Motor", "Bin-2", "Bin-9"):
+                self.assertIn(value, text)
+            self.assertNotIn("WM-SKU", text)
+            self.assertNotIn("WM-SECOND", text)
+
+    def test_linked_item_and_missing_line_stay_aligned_in_both_layouts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            manager = BatchManager(settings_for(Path(temporary)))
+            manager.item_db.save_rows([
+                dict(amazon_sku="AMZ-1", amazon_asin="B000TEST01", ebay_item_number="123456789012",
+                     walmart_sku="WM-1", custom_label="Filter", location="Bin-2"),
+            ])
+            for platform, key in (("walmart", "WM-1"), ("ebay", "123456789012"),
+                                  ("amazon", "AMZ-1"), ("amazon", "B000TEST01")):
+                order = {"platform": platform, "items": [
+                    {"item_id": "MISSING"}, {"item_id": key},
+                    {"item_id": key, "_manual_row": {"item_id": key, "custom_label": "Blue filter"}},
+                ]}
+                rows = manager._resolve_item_rows(order, manager.item_db.index(), auto_add_missing_items=False)
+                for render in (build_overlay_lines, build_compact_overlay_lines):
+                    with self.subTest(platform=platform, key=key, render=render.__name__):
+                        text = "\n".join(render(order, rows, manager.settings.config))
+                        for value in ("1) MISSING", "2) Filter", "3) Blue filter"):
+                            self.assertIn(value, text)
+
     def test_walmart_can_merge_into_amazon_and_ebay_item(self):
         with tempfile.TemporaryDirectory() as temporary:
             database = ItemDB(Path(temporary) / "items.csv", {})

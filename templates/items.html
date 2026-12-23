@@ -114,7 +114,7 @@
         {% for e in staged_sync.entries[:40] %}
           <tr>
             <td>{{ e.action }}</td>
-            <td>{{ e.platform }}</td>
+            <td>{{ {'amazon': 'Amazon', 'ebay': 'eBay', 'both': 'Amazon · eBay'}.get(e.platform, e.platform) }}</td>
             <td>{{ e.ident }}</td>
             <td>{{ e.preview_label or e.preview_title or "" }}</td>
             <td>{{ e.preview_location or "" }}</td>
@@ -188,7 +188,7 @@
             <td class="platform-cell">
               <input type="hidden" name="row_{{ loop.index0 }}_row_key" value="{{ row_key }}">
               {% if page_mode == "review" %}<input type="hidden" class="keep-review" name="row_{{ loop.index0 }}_keep_review" value="" disabled>{% endif %}
-              {% if row.platform == 'amazon' %}{{ tr("Amazon") }}{% elif row.platform == 'ebay' %}{{ tr("eBay") }}{% elif row.platform == 'walmart' %}{{ tr('Walmart') }}{% elif row.platform == 'both' %}{{ tr("Linked") }}{% else %}{{ row.platform }}{% endif %}
+              {{ item_platforms(row) | join(' · ') or tr('Linked') }}
             </td>
             {% set index = loop.index0 %}
             {% for field in ('ebay_item_number', 'amazon_sku', 'walmart_sku', 'amazon_asin', 'item_title', 'custom_label', 'variation_options', 'location') -%}
@@ -217,7 +217,7 @@
                   <select name="row_{{ loop.index0 }}_merge_target_key" class="merge-select">
                     <option value="">{{ tr("No merge") }}</option>
                     {% for c in candidates %}
-                      <option value="{{ c.row_key }}" data-preview="{{ c.preview }}">{{ c.label }} | {{ c.preview }}</option>
+                      <option value="{{ c.row_key }}" title="{{ c.preview }}">{{ c.platforms | join(' · ') }} | {{ c.label }} | {{ c.preview }}</option>
                     {% endfor %}
                   </select>
                   <div class="merge-stage-note">{{ tr("Choose a row to merge on save.") }}</div>
@@ -322,9 +322,6 @@
     saveChangesBase: saveBtn.textContent,
     saveChangesQueued: {{ tr("Save & sync ({count} merges queued)" if drive_connected else "Save Changes ({count} merges queued)", count="__COUNT__")|tojson }},
     confirmQueuedMerges: {{ tr("Save changes and apply {count} queued merge(s)?", count="__COUNT__")|tojson }},
-    platformAmazon: {{ tr("Amazon")|tojson }},
-    platformEbay: {{ tr("eBay")|tojson }},
-    platformBoth: {{ tr("Linked")|tojson }},
     chooseReplacementFirst: {{ tr("Choose an items.csv replacement file first.")|tojson }},
     noNewHintFields: {{ tr("Hint matched, but there was nothing new to fill in")|tojson }},
     hintAppliedTitle: {{ tr("Hint Applied")|tojson }},
@@ -689,12 +686,6 @@
         setField('location', updated.location ?? previousValues.location);
         setField('ebay_item_number', updated.ebay_item_number ?? previousValues.ebay_item_number);
         setField('amazon_asin', updated.amazon_asin ?? previousValues.amazon_asin);
-        if (updated.platform) {
-          const platformCell = row.querySelector('.platform-cell');
-          if (platformCell) {
-            platformCell.lastChild.textContent = updated.platform === 'amazon' ? T.platformAmazon : updated.platform === 'ebay' ? T.platformEbay : updated.platform === 'both' ? T.platformBoth : updated.platform;
-          }
-        }
         const hintCell = hintBtn.closest('td');
         if (hintCell) {
           searchIndex.delete(row);

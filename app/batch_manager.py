@@ -15,7 +15,7 @@ from typing import Any
 from pypdf import PdfReader, PdfWriter
 
 from .batch_history import batch_sort_time, folder_time, parse_batch_time, read_batch_report
-from .item_db import ItemDB
+from .item_db import ItemDB, platform_ids
 from .label_sources import extract_archives, inset_letter_label, prepare_label_sources, restage_label_source, staged_files
 from .label_text_extractor import extract_label_signals
 from .label_matcher import match_label
@@ -1577,8 +1577,9 @@ class BatchManager:
         order: dict[str, Any],
         idx: dict[tuple[str, str], dict[str, str]],
         auto_add_missing_items: bool = True,
-    ) -> list[dict[str, str]]:
-        item_rows: list[dict[str, str]] = []
+    ) -> list[dict[str, str] | None]:
+        """Keep one result per order line, including missing items and manual overrides."""
+        item_rows: list[dict[str, str] | None] = []
         platform = str(order.get("platform", "")).lower().strip()
 
         for item in order.get("items", []):
@@ -1594,13 +1595,10 @@ class BatchManager:
                 asin = (item.get("item_asin") or "").strip().upper()
                 primary = keys[0]
                 row = self.item_db.ensure_item(platform, primary, title=item.get("title", ""), item_asin=asin)
-                for alias in [row.get("item_id", ""), row.get("ebay_item_number", ""), row.get("amazon_sku", ""), row.get("amazon_asin", "")]:
-                    alias = (alias or "").strip()
-                    if alias:
-                        idx[(platform, alias)] = row
+                for alias in platform_ids(row, platform):
+                    idx[(platform, alias)] = row
 
-            if row is not None:
-                item_rows.append(row)
+            item_rows.append(row)
 
         return item_rows
 
