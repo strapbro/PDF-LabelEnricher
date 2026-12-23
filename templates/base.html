@@ -9,7 +9,7 @@
   <link rel="icon" type="image/x-icon" href="/static/app_icon.ico?v=7">
   <link rel="icon" type="image/png" sizes="256x256" href="/static/app_icon_256.png?v=7">
   <link rel="apple-touch-icon" href="/static/app_icon_256.png?v=7">
-  <link rel="stylesheet" href="/static/style.css?v=20261223">
+  <link rel="stylesheet" href="/static/style.css?v=20261223b">
 </head>
 <body class="theme-{{ ui_theme_mode|default('dark') }} ui-font-{{ ui_font_mode|default('default') }} {% if comic_mode %}comic-mode{% endif %}">
   {% from "icons.html" import icon %}
@@ -71,7 +71,7 @@
         <div>
           {{ summary(sync_receipt) }}
           {% if sync_receipt.action == 'local' %}
-            <p>{{ tr("On the next PC, click Sync items.csv before you start.") }}</p>
+            <p>{{ tr("On the next PC, review any changes before you start.") }}</p>
           {% elif sync_receipt.action == 'drive' %}
             <p>{{ tr("Ready to work here. Save & sync after editing.") }}</p>
           {% endif %}
@@ -93,15 +93,16 @@
     </div>
   </div>
   <script>
-    {% if sync_receipt or drive_history or comparison %}
-    document.querySelectorAll('time[data-sync-time]').forEach(el => {
-      const date = new Date(el.dateTime);
-      if (Number.isNaN(date.getTime())) return;
-      el.textContent = date.toLocaleString(document.documentElement.lang.replace('_', '-'),
-        {year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
-      el.title = date.toLocaleString(undefined, {dateStyle:'full', timeStyle:'long'});
-    });
-    {% endif %}
+    function formatSyncTimes(root) {
+      root.querySelectorAll('time[data-sync-time]').forEach(el => {
+        const date = new Date(el.dateTime);
+        if (Number.isNaN(date.getTime())) return;
+        el.textContent = date.toLocaleString(document.documentElement.lang.replace('_', '-'),
+          {year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+        el.title = date.toLocaleString(undefined, {dateStyle:'full', timeStyle:'long'});
+      });
+    }
+    formatSyncTimes(document);
     {% if sync_receipt %}
     const syncUrl = new URL(location.href);
     syncUrl.searchParams.delete('sync');

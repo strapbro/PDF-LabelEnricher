@@ -215,7 +215,9 @@ Typical uses:
 
 ### Moving between PCs
 
-On each PC, click **Sync items.csv** before starting work. After editing items, choose **Save & sync**. If you process more batches or choose **Save on this PC**, click **Sync items.csv** again before switching PCs. Wait for a Drive confirmation before you leave. Everyone signs in with their own Google account. Drive for desktop is optional. You can keep using [manual transfers](#manual-transfers) without Google setup.
+Each connected PC checks Drive once when you launch the app. Wait on the dashboard for the check to finish. If the copies match, you can start work without clicking anything. If they differ, compare the changes before choosing a copy. **Cancel** leaves both files alone.
+
+After editing items, choose **Save & sync**. If you process more batches or choose **Save on this PC**, click **Sync items.csv** before switching PCs. Wait for a Drive confirmation before you leave. Closing the app does not sync. Everyone signs in with their own Google account. Drive for desktop is optional. You can keep using [manual transfers](#manual-transfers) without Google setup.
 
 #### One-time Google Drive setup
 
@@ -229,10 +231,11 @@ If your team already has a setup file, follow the [guide for each Windows PC](ht
 
 #### What sync does
 
+- The startup check compares the local file with Drive’s checksum. If they differ, it reads the selected CSV and previews how each choice would affect the other copy. The highlighted button follows the only copy that changed since the last sync. When both changed or there is no common version yet, neither button is highlighted. Dates are for reference. A transfer requires your choice and confirmation. If you missed the check, went offline or left the app open between shifts, use **Sync items.csv**.
 - **Save & sync** backs up the local file, saves the form on this PC, then runs the same two-way check as **Sync items.csv**. On the review page, either save button approves visible items. Sync alone leaves approvals alone. If Drive is unavailable, your saved edits stay on this PC. Retry **Sync items.csv** when connected.
 - The confirmation names the shared file and shows the Drive version time in your local time zone. If the files match, it shows the check time. **Manage sync** lists the last five transfers on this PC for the current connection. Counts compare item identifiers and fields in the receiving copy. A changed identifier counts as a removal and an addition. Row order and automatic last-seen timestamps do not count.
-- Each click compares both files with the last common version by content. If just this PC changed, the app uploads. If only Drive changed, the app downloads. If both changed independently, it stops for a choice and rechecks both files before applying it. The choice replaces the whole file. Cancel to reconcile changes manually. Avoid editing in other tabs or running a batch during a handoff.
-- Only the item database transfers, including review flags. Labels, order reports, settings, unresolved labels and batch history stay local. Nothing syncs at startup.
+- **Sync items.csv** compares both files with the last common version by content. If just this PC changed, the app uploads. If only Drive changed, the app downloads. If both changed independently, it stops for a choice and rechecks both files before applying it. The choice replaces the whole file. Cancel to reconcile changes manually. Avoid editing in other tabs or running a batch during a handoff.
+- Only the item database transfers, including review flags. Labels, order reports, settings, unresolved labels and batch history stay local.
 - The app saves the prior copy under `backups/items_csv` on the PC performing the sync. Files starting with `items_drive_` are pre-upload Drive copies. Use **Replace main items.csv** to restore a backup. If the network drops, sync again to compare the copies. Drive sync accepts nonempty CSV exports up to 5 MB.
 - **Item Database → Drive link, imports & backups → Manage sync** lets you reconnect or disconnect this PC. The app protects saved sign-in data with [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) under `%LOCALAPPDATA%\LabelEnricher` for this Windows profile and database path. Disconnect removes the local connection. You can also [revoke access at Google](https://myaccount.google.com/connections) and remove access to the shared file.
 
@@ -246,7 +249,7 @@ Pause edits and syncing on every PC. On the PC that made the change, open **Item
 2. On the other PC, select or drop the latest saved file, then choose **Replace main items.csv**. The app validates the replacement and backs up the previous file under `backups/items_csv`. Restore a backup through the same replacement control.
 3. If both PCs were edited independently, keep a copy from each before reconciling them. Replacement swaps the whole database. The separate staged import tool adds or updates product information.
 
-Nothing is uploaded or pulled at startup. **Open Drive Link** is a saved shortcut per browser and local address. The native save dialog is available in supported browsers such as Chrome and Edge on localhost.
+Without a Drive connection the app skips the startup check. **Open Drive Link** is a saved shortcut per browser and local address. The native save dialog is available in supported browsers such as Chrome and Edge on localhost.
 
 See the [workspace update and verification notes](WORKSPACE_UPDATE.md) for design changes, benchmarks and limitations.
 

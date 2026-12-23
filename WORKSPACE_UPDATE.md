@@ -10,7 +10,7 @@ Reference material included the [saved dashboard example](https://x.com/rileyral
 
 ## What operators should know
 
-- **Home to work.** [Connect Drive once on each PC](README.md#moving-between-pcs). Click **Sync items.csv** when starting and after saving. **Open Drive Link** remains a separate shortcut. Save-copy, download and manual replacement are still available.
+- **Home to work.** [Connect Drive once on each PC](README.md#moving-between-pcs). At launch the dashboard checks Drive and asks you to choose a copy only if the files differ. Choose **Save & sync** after edits. Click **Sync items.csv** before switching PCs if you processed another batch or saved locally. **Open Drive Link** remains a separate shortcut. Save-copy, download and manual replacement are still available.
 - **Conflicting edits.** On first use with different copies, or when both changed, compare the copies and confirm which to keep. Cancel to reconcile edits manually. The app backs up the file it replaces. No background uploads or startup replacements occur.
 - **Process once.** Use the main button to upload and process together, or stage several groups with **Upload only** and then use **Process Batch**. The checkbox changes the quick action to print. If interrupted for review, printing stays paused. Return to the dashboard and open the PDF explicitly after checking the queues.
 - **Read the counts correctly.** Latest Batch counts belong to that batch. Queue counts include outstanding work across batches. Removing an unprocessed entry skips it without producing a label. Its historical result stays in the report. Check errors and page counts before printing.

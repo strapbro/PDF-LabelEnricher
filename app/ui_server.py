@@ -2046,9 +2046,11 @@ def create_app() -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=str(settings.resource_dir / "static")), name="static")
 
+    def drive_reason(error: Exception) -> str:
+        return str(error) if isinstance(error, DriveError) else "Sync could not finish. Check both files and close any open spreadsheets."
+
     def drive_error(error: Exception, *, saved=False):
-        reason = str(error) if isinstance(error, DriveError) else "Sync could not finish. Check both files and close any open spreadsheets."
-        message = _ui(reason)
+        message = _ui(drive_reason(error))
         if saved:
             message = _ui("Saved on this PC. Drive sync unconfirmed.") + " " + message
         return _redirect_with_message("/items/drive", message)
@@ -2069,6 +2071,21 @@ def create_app() -> FastAPI:
     def local_origin(request: Request) -> str:
         origin = f"http://127.0.0.1:{request.scope['server'][1]}"
         return origin if request.headers.get("origin") == origin and str(request.base_url) == origin + "/" else ""
+
+    @app.post("/items/drive/startup", response_class=HTMLResponse)
+    def drive_startup(request: Request):
+        headers = {"Cache-Control": "no-store"}
+        if not local_origin(request):
+            return Response(status_code=403, headers=headers)
+        try:
+            comparison = drive.startup_check()
+        except (DriveError, OSError, ValueError, KeyError, csv.Error) as error:
+            return _templates().TemplateResponse(request=request, name="drive_check_error.html",
+                context={"reason": drive_reason(error)}, headers=headers)
+        if comparison is None:
+            return Response(status_code=204, headers=headers)
+        return _templates().TemplateResponse(request=request, name="drive_comparison.html",
+            context={"comparison": comparison, "back": "dashboard", "startup": True}, headers=headers)
 
     def sync_items(request: Request, back: str, choice="", snapshot="", *, saved_version="", notes=""):
         try:
@@ -2130,6 +2147,7 @@ def create_app() -> FastAPI:
         return _templates().TemplateResponse(
             request=request, name="dashboard.html", context={
                 "status": status,
+                "check_drive": drive.startup_pending and drive.path.is_file(),
                 "message": msg,
                 "log_lines": _tail_log(settings.logs_folder / "label_enricher.log"),
                 "latest_batch": latest_batch,

@@ -1435,9 +1435,19 @@ _WORKSPACE_TEXT = {
     "Setup file from your team (.json)": ("팀에서 받은 설정 파일(.json)", "团队提供的设置文件 (.json)", "團隊提供的設定檔 (.json)"),
     "Privacy policy": ("개인정보 처리방침", "隐私政策", "隱私權政策"),
     "Terms of service": ("서비스 약관", "服务条款", "服務條款"),
-    "Sync reads and updates the selected CSV. Backups stay on this PC.": (
-        "동기화 시 선택한 CSV 파일을 읽고 업데이트합니다. 백업은 이 PC에 저장됩니다.",
-        "同步会读取和更新所选的 CSV 文件。备份保存在此电脑上。", "同步會讀取並更新所選的 CSV 檔案。備份儲存在這台電腦上。"),
+    "The app checks the selected CSV at startup. Only syncing can replace a copy. Backups stay on this PC.": (
+        "앱을 시작할 때 선택한 CSV를 확인합니다. 동기화할 때만 파일을 교체합니다. 백업은 이 PC에 저장됩니다.",
+        "启动时会检查所选 CSV。只有同步时才会替换文件。备份保存在本机。", "啟動時會檢查所選 CSV。只有同步時才會取代檔案。備份儲存在這台電腦。"),
+    "Checking Drive…": ("Drive 확인 중…", "正在检查云端文件…", "正在檢查雲端檔案…"),
+    "Only Google Drive changed": ("Google Drive 파일만 변경되었습니다", "只有 Google 云端硬盘中的文件有变化", "只有 Google 雲端硬碟中的檔案有變更"),
+    "Only this PC changed": ("이 PC의 파일만 변경되었습니다", "只有本机文件有变化", "只有這台電腦的檔案有變更"),
+    "If applied to this PC": ("이 PC에 적용 시", "如果应用到本机", "套用至這台電腦時"),
+    "If applied to Drive": ("Drive에 적용 시", "如果应用到云端", "套用至雲端時"),
+    "1 item": ("상품 1개", "1 件商品", "1 件商品"),
+    "Working on this PC": ("이 PC에서 작업 중", "正在使用本机文件", "正在使用這台電腦的檔案"),
+    "Drive check failed. Click Sync items.csv to try again.": (
+        "Drive를 확인하지 못했습니다. items.csv 동기화를 눌러 다시 시도하세요.",
+        "无法检查云端文件。点击“同步 items.csv”重试。", "無法檢查雲端檔案。按「同步 items.csv」重試。"),
     "Clients": ("클라이언트", "客户端", "用戶端"),
     "This PC": ("이 PC", "这台电脑", "這台電腦"),
     "{count} items": ("상품 {count}개", "{count} 件商品", "{count} 件商品"),
@@ -1480,8 +1490,8 @@ _WORKSPACE_TEXT = {
     "Backup saved": ("백업 저장됨", "已备份", "已備份"),
     "Recent transfers on this PC": ("이 PC의 최근 전송 내역", "本机最近的传输记录", "這台電腦最近的傳輸記錄"),
     "Dismiss": ("닫기", "关闭", "關閉"),
-    "On the next PC, click Sync items.csv before you start.": (
-        "다음 PC에서 작업을 시작하기 전에 items.csv 동기화를 누르세요.", "在下一台电脑上开始工作前，点击“同步 items.csv”。", "在下一台電腦開始工作前，按「同步 items.csv」。"),
+    "On the next PC, review any changes before you start.": (
+        "다음 PC에서 작업을 시작하기 전에 변경 사항을 확인하세요.", "在下一台电脑上开始工作前，请查看更改。", "在下一台電腦開始工作前，請檢查變更。"),
     "Ready to work here. Save & sync after editing.": (
         "이 PC에서 작업할 수 있습니다. 편집 후 저장 및 동기화를 누르세요.", "可以开始工作了。编辑后请点击“保存并同步”。", "可以開始工作了。編輯後請按「儲存並同步」。"),
     "Google Drive disconnected on this PC.": ("이 PC에서 Drive 연결을 해제했습니다.", "已断开此电脑的云端连接。", "已中斷此電腦的雲端連線。"),
@@ -1495,9 +1505,9 @@ _WORKSPACE_TEXT = {
     "Choosing one file replaces the other after a backup. If you need edits from both, cancel and compare them first.": (
         "한 파일을 선택하면 나머지 파일은 백업 후 교체됩니다. 양쪽 변경이 모두 필요하면 취소한 후 먼저 비교하세요.",
         "选择一份会在备份后替换另一份。如需保留两边的修改，请先取消并比较。", "選擇一份會在備份後取代另一份。如需保留兩邊的修改，請先取消並比較。"),
-    "Sync before you start. Use Save & sync for edits, or sync again after processing batches.": (
-        "먼저 동기화하세요. 편집 후 저장 및 동기화를 누르세요. 배치 처리 후에도 다시 동기화하세요.",
-        "开始前先同步。编辑后点击“保存并同步”，处理批次后请再次同步。", "開始前先同步。編輯後按「儲存並同步」，處理批次後請再次同步。"),
+    "The app checks Drive when it opens. Use Save & sync after edits. Sync again after processing more batches.": (
+        "앱을 열면 Drive를 확인합니다. 편집 후 저장 및 동기화를 누르세요. 배치를 더 처리한 뒤에는 다시 동기화하세요.",
+        "启动时会检查云端文件。编辑后点击“保存并同步”。处理更多批次后请再次同步。", "啟動時會檢查雲端檔案。編輯後按「儲存並同步」。處理更多批次後請再次同步。"),
     "Sign in with your own account and select the shared items.csv. Connecting leaves both copies unchanged.": (
         "본인 계정으로 로그인하고 공유된 items.csv를 선택하세요. 연결해도 파일은 변경되지 않습니다.",
         "用自己的账号登录，选择共享的 items.csv。连接时不会更改文件。", "用自己的帳戶登入，選擇共用的 items.csv。連結時不會變更檔案。"),
