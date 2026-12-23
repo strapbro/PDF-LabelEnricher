@@ -135,7 +135,7 @@
     <ul>
       {% for r in needs_review_rows %}
         <li>
-          {% if r.platform == 'amazon' %}{{ tr("Amazon") }}{% elif r.platform == 'ebay' %}{{ tr("eBay") }}{% elif r.platform == 'both' %}{{ tr("Linked") }}{% else %}{{ r.platform }}{% endif %}
+          {{ item_platforms(r) | join(' · ') or tr('Linked') }}
           | {{ tr("eBay Item #") }} {{ r.ebay_item_number or '-' }}
           | {{ tr("Amazon SKU") }} {{ r.amazon_sku or '-' }}
           {% if r.walmart_sku %}| {{ tr("Walmart SKU") }} {{ r.walmart_sku }}{% endif %}

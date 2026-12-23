@@ -31,6 +31,7 @@ from .batch_history import batch_sort_time, read_batch_report
 from .batch_manager import BatchManager
 from .drive_sync import DriveError, DriveSync
 from .i18n import normalize_ui_language, translate_ui
+from .item_db import platform_ids
 from .label_text_extractor import extract_label_signals
 from .label_sources import extract_archives, prepare_label_sources, staged_files
 from .overlay_renderer import build_overlay_lines, create_info_panel_overlay_pdf, create_overlay_pdf, get_page_size
@@ -61,6 +62,7 @@ def _ui_context(request: Request) -> dict[str, Any]:
         "ui_font_mode": str(ui.get("font_mode") or "default"),
         "ui_theme_mode": str(ui.get("theme_mode") or "dark"),
         "ui_language_mode": lang,
+        "item_platforms": _item_platforms,
         "tr": lambda text, **kwargs: translate_ui(text, lang=lang, **kwargs),
     }
 
@@ -490,7 +492,12 @@ def _title_bucket_keys(value: str) -> list[str]:
 
 
 def _row_display_name(row: dict[str, Any]) -> str:
-    return str(row.get("custom_label") or row.get("item_title") or row.get("amazon_sku") or row.get("amazon_asin") or row.get("ebay_item_number") or "Untitled").strip()
+    return str(row.get("custom_label") or row.get("item_title") or row.get("amazon_sku") or row.get("amazon_asin") or row.get("ebay_item_number") or row.get("walmart_sku") or "Untitled").strip()
+
+
+def _item_platforms(row: dict[str, Any]) -> tuple[str, ...]:
+    # The CSV's legacy "both" value covers every pair and all three marketplaces.
+    return tuple(name for name in ("Amazon", "eBay", "Walmart") if platform_ids(row, name))
 
 
 def _find_hint_for_row(row: dict[str, Any], hints: list[dict[str, str]]) -> dict[str, str] | None:
@@ -583,8 +590,7 @@ def _build_items_assist(rows: list[dict[str, Any]], hints: list[dict[str, str]])
             "location": location,
             "variation": variation,
             "title_buckets": title_buckets,
-            "platforms": {platform for platform, ident in (("ebay", ebay),
-                          ("amazon", row.get("amazon_sku") or asin), ("walmart", row.get("walmart_sku"))) if ident},
+            "platforms": _item_platforms(row),
             "skus": skus,
             "hint_signature": hint_signature if row_key in hint_matches else None,
         }
@@ -616,7 +622,7 @@ def _build_items_assist(rows: list[dict[str, Any]], hints: list[dict[str, str]])
             if other_meta is None:
                 continue
 
-            cross_platform = len(meta["platforms"] | other_meta["platforms"]) > 1
+            cross_platform = len(set(meta["platforms"] + other_meta["platforms"])) > 1
 
             reasons: list[str] = []
             score = 0
@@ -661,7 +667,8 @@ def _build_items_assist(rows: list[dict[str, Any]], hints: list[dict[str, str]])
                 "row_key": other_key,
                 "score": score,
                 "label": _row_display_name(other_row),
-                "preview": _join_ui_parts([_row_display_name(other_row), ", ".join(reasons[:2]) if reasons else "possible duplicate"], sep=" | "),
+                "platforms": other_meta["platforms"],
+                "preview": ", ".join(reasons[:2]) if reasons else "possible duplicate",
             })
 
         ranked.sort(key=lambda x: (-int(x.get("score", 0)), str(x.get("label", "")).lower(), x["row_key"]))

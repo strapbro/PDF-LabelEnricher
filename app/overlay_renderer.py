@@ -431,25 +431,27 @@ def _draw_text_line_local(c: canvas.Canvas, y: float, w: float, text: str, align
         c.line(draw_x, y - 1.5, draw_x + tw, y - 1.5)
 
 
-def _item_row_matches(row: dict[str, str], item: dict[str, Any]) -> bool:
-    keys = [
-        (item.get("item_id") or "").strip(),
-        (item.get("item_sku") or "").strip(),
-        (item.get("item_asin") or "").strip(),
-        (item.get("ebay_item_number") or "").strip(),
-    ]
-    row_keys = [
-        (row.get("item_id") or "").strip(),
-        (row.get("ebay_item_number") or "").strip(),
-        (row.get("amazon_sku") or "").strip(),
-        (row.get("amazon_asin") or "").strip(),
-    ]
-    keyset = {k for k in keys if k}
-    rowset = {k for k in row_keys if k}
-    return bool(keyset & rowset)
+def _overlay_items(
+    order: dict[str, Any], item_rows: list[dict[str, str] | None]
+) -> list[tuple[dict[str, Any], dict[str, str] | None]]:
+    # BatchManager already matched each line within its marketplace. Matching
+    # again by any ID can pick a different product or lose a variation choice.
+    items = order.get("items") or []
+    return list(zip(items, item_rows or [None] * len(items), strict=True))
 
 
-def build_overlay_lines(order: dict[str, Any], item_rows: list[dict[str, str]], config: dict[str, Any]) -> list[str]:
+def _overlay_label(item: dict[str, Any], row: dict[str, str] | None) -> str:
+    label = (
+        (row or {}).get("custom_label", "").strip()
+        or (row or {}).get("item_title", "").strip()
+        or (item.get("item_sku") or "").strip()
+        or (item.get("item_id") or "").strip()
+        or (item.get("title") or "").strip()
+    )
+    return _append_item_variation(label, item)
+
+
+def build_overlay_lines(order: dict[str, Any], item_rows: list[dict[str, str] | None], config: dict[str, Any]) -> list[str]:
     layout = config.get("print_layout", {})
     show_labels = layout.get("show_field_labels", True)
     lines: list[str] = []
@@ -485,12 +487,9 @@ def build_overlay_lines(order: dict[str, Any], item_rows: list[dict[str, str]], 
     selected_fields = {field for grp in line_groups for field in grp} if line_groups else set(field_order)
     defer_summary_line = line_groups_raw.replace(" ", "") == "qty,label;total,location"
 
-    items = order.get("items", []) or []
+    items = _overlay_items(order, item_rows)
     use_numbering = len(items) > 1
-    item_locations: list[str] = []
-    for item in items:
-        row = next((r for r in item_rows if _item_row_matches(r, item)), None)
-        item_locations.append(str((row or {}).get("location", "") or "").strip())
+    item_locations = [((row or {}).get("location") or "").strip() for _, row in items]
 
     inline_location_per_item = (
         any("location" in grp and any(f in grp for f in ("label", "qty", "title")) for grp in line_groups)
@@ -569,22 +568,12 @@ def build_overlay_lines(order: dict[str, Any], item_rows: list[dict[str, str]], 
             if grp_parts:
                 lines.append(INLINE_LOCK_PREFIX + inline_sep.join(grp_parts))
 
-    for idx, item in enumerate(items, start=1):
+    for idx, (item, row) in enumerate(items, start=1):
         title = (item.get("title") or "").strip()
         qty = int(item.get("quantity", 1) or 1)
-        row = next((r for r in item_rows if _item_row_matches(r, item)), None)
-        item_location = item_locations[idx - 1] if idx - 1 < len(item_locations) else ""
+        item_location = item_locations[idx - 1]
 
-        label = _append_item_variation(
-            (
-                (row or {}).get("custom_label", "").strip()
-                or (row or {}).get("item_title", "").strip()
-                or (item.get("item_sku") or "").strip()
-                or (item.get("item_id") or "").strip()
-                or title
-            ),
-            item,
-        )
+        label = _overlay_label(item, row)
         prefix = f"{idx}) " if use_numbering else ""
 
         qty_line = f"QTY {qty}"
@@ -695,7 +684,7 @@ COMPACT_PAIR_SEP = "  \u00b7  "
 
 
 def build_compact_overlay_lines(
-    order: dict[str, Any], item_rows: list[dict[str, str]], config: dict[str, Any]
+    order: dict[str, Any], item_rows: list[dict[str, str] | None], config: dict[str, Any]
 ) -> list[str]:
     """Build overlay lines in compact 2-per-line format for high-item-count labels.
 
@@ -706,44 +695,24 @@ def build_compact_overlay_lines(
     show_labels = layout.get("show_field_labels", True)
     inline_sep = str(layout.get("inline_separator", " | "))
 
-    locations = [r.get("location", "").strip() for r in item_rows if r.get("location", "").strip()]
+    items = _overlay_items(order, item_rows)
+    locations = [r.get("location", "").strip() for _, r in items if r and r.get("location", "").strip()]
     uniq_locations: list[str] = []
     for loc in locations:
         if loc not in uniq_locations:
             uniq_locations.append(loc)
 
-    items = order.get("items", []) or []
     use_numbering = len(items) > 1
 
     total = _selected_order_total(order, config)
     total_label = _selected_total_label(config)
     total_line = _money_line(total_label, total, show_labels)
 
-    def _flag_on(value: Any, default: bool = True) -> bool:
-        if value is None:
-            return default
-        s = str(value).strip().lower()
-        if not s:
-            return default
-        return s not in ("0", "false", "off", "no")
-
     # Build one short string per item: "QTY 1 | 1) Label"
     item_strs: list[str] = []
-    for idx, item in enumerate(items, start=1):
-        title = (item.get("title") or "").strip()
+    for idx, (item, row) in enumerate(items, start=1):
         qty = int(item.get("quantity", 1) or 1)
-        row = next((r for r in item_rows if _item_row_matches(r, item)), None)
-
-        label = _append_item_variation(
-            (
-                (row or {}).get("custom_label", "").strip()
-                or (row or {}).get("item_title", "").strip()
-                or (item.get("item_sku") or "").strip()
-                or (item.get("item_id") or "").strip()
-                or title
-            ),
-            item,
-        )
+        label = _overlay_label(item, row)
 
         prefix = f"{idx}) " if use_numbering else ""
         qty_part = f"*QTY {qty}*" if qty > 1 else f"QTY {qty}" if show_labels else f"x{qty}"

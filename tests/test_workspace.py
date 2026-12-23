@@ -65,6 +65,28 @@ class WorkspaceTests(unittest.TestCase):
             for sku in ("Red", "Blue")
         ])
 
+    def test_marketplace_names_show_real_links_without_rewriting_the_csv(self):
+        self.db.save_rows([
+            dict(ebay_item_number="123456789012", amazon_sku="A1", amazon_asin="B000TEST01",
+                 walmart_sku="W1", custom_label="Hose", needs_review="1"),
+            dict(amazon_asin="B000TEST02", walmart_sku="W2", custom_label="Filter", needs_review="1"),
+            dict(ebay_item_number="123456789013", custom_label="Filter", needs_review="1"),
+            dict(amazon_sku="A3", ebay_item_number="123456789014", needs_review="1"),
+            dict(walmart_sku="W4", ebay_item_number="123456789015", needs_review="1"),
+        ])
+        original = self.db.csv_path.read_bytes()
+        for path in ("/items", "/items/review", "/"):
+            with self.subTest(path=path):
+                page = endpoint(path)(request(path)).body.decode()
+                self.assertIn("Amazon · eBay · Walmart", page)
+                self.assertIn("Amazon · Walmart", page)
+                self.assertIn("Amazon · eBay", page)
+                self.assertIn("eBay · Walmart", page)
+                if path != "/":
+                    self.assertIn("Amazon · Walmart | Filter | same custom label", page)
+                    self.assertNotIn("Filter | Filter", page)
+        self.assertEqual(self.db.csv_path.read_bytes(), original)
+
     def test_dashboard_uses_one_snapshot_and_cached_templates_respect_ui_changes(self):
         self.seed_review()
         with patch.object(self.db, "load_rows", wraps=self.db.load_rows) as load, \

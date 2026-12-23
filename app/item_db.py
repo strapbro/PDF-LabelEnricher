@@ -169,7 +169,7 @@ def _normalize_row(row: dict[str, str]) -> dict[str, str]:
     return clean
 
 
-def _row_ids(row: dict[str, str], platform: str) -> list[str]:
+def platform_ids(row: dict[str, str], platform: str) -> list[str]:
     p = platform.lower()
     if p == "walmart":
         return [row["walmart_sku"]] if row.get("walmart_sku") else []
@@ -526,12 +526,9 @@ class ItemDB:
     def index(self) -> dict[tuple[str, str], dict[str, str]]:
         idx: dict[tuple[str, str], dict[str, str]] = {}
         for row in self.load_rows():
-            for ident in _row_ids(row, "ebay"):
-                idx[("ebay", ident)] = row
-            for ident in _row_ids(row, "amazon"):
-                idx[("amazon", ident)] = row
-            for ident in _row_ids(row, "walmart"):
-                idx[("walmart", ident)] = row
+            for platform in ("ebay", "amazon", "walmart"):
+                for ident in platform_ids(row, platform):
+                    idx[(platform, ident)] = row
             # legacy mapping fallback (limit Amazon legacy matching to rows lacking explicit Amazon IDs).
             legacy = (row.get("item_id") or "").strip()
             if legacy:
@@ -547,7 +544,7 @@ class ItemDB:
         for row in rows:
             if not _row_supports_platform(row, p):
                 continue
-            if i in _row_ids(row, p):
+            if i in platform_ids(row, p):
                 return row
             # Legacy fallback only for eBay lookups.
             if p == "ebay" and row.get("platform") == "ebay" and i == (row.get("item_id") or "").strip():

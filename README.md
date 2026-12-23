@@ -126,14 +126,21 @@ remain in ignored local runtime folders.
 
 Upload Walmart's original `PO_Data*.xlsx` order export alongside the combined
 label PDF through the Dashboard. The `Po Details` sheet supplies order IDs,
-recipient details, SKU, quantities and amounts. Walmart items use their SKU as
-the initial custom label and enter Review Items for checking; edits are retained.
-Walmart SKUs have their own column and do not automatically share Amazon mappings.
-The existing **Merge Into** selections also support Walmart, Amazon and eBay in
-one item record. Matching SKUs or the existing label/title/location rules can
-suggest a merge; no merge is automatic. Choose the item whose custom label and
-location you want to keep, then click **Save Changes**. The resulting linked row
-retains its Walmart SKU, Amazon SKU/ASIN and eBay item number for future batches.
+recipient details, SKU, quantities and amounts. Each new Walmart item starts
+with its SKU as the editable **Custom Label**. Check the label and location in
+**Items Needing Review**, then save. To refresh an existing print PDF, use
+**Reprocess all** or **Reprocess selected** on the dashboard.
+
+For one product sold on all three marketplaces, open **Item Database** and
+find the row with the label and location you want to keep. In the other two
+rows, choose that same destination under **Merge Into** and save once.
+If Amazon and eBay are already linked, only the Walmart row needs to merge.
+Check the product IDs before confirming. Similar items can share a label.
+Suggestions never merge items automatically.
+
+The Platform column shows the linked marketplaces, such as **Amazon · eBay · Walmart**.
+The CSV keeps its existing `both` marker for linked rows. Each marketplace uses
+its own identifiers to find the shared label and location.
 
 Image-only Walmart USPS labels use offline Windows OCR. Matching requires a unique
 exact recipient and ZIP; uncertain matches stay in Unprocessed. The supplied USPS
