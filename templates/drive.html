@@ -3,39 +3,14 @@
 {% block content %}
 <section class="card drive-setup">
   {% if comparison %}
-    <h2>{{ tr("Both copies changed") if comparison.conflict else tr("Choose your starting copy") }}</h2>
-    {% if saved_here %}<p class="success">{{ tr("Saved on this PC. Drive is unchanged.") }}</p>{% endif %}
-    <p>{{ tr("Choosing one file replaces the other after a backup. If you need edits from both, cancel and compare them first.") }}</p>
-    <div class="drive-copies">
-      {% for key, label, name, count, modified, action, warning in [
-        ('drive', 'Google Drive', comparison.title, comparison.drive_count, comparison.drive_time,
-         'Use Drive copy', 'Back up this PC and replace its items.csv with the Drive copy?'),
-        ('local', 'This PC', 'items.csv', comparison.local_count, comparison.local_time,
-         'Use this PC’s copy', 'Back up the shared file and replace it for everyone using Drive?')
-      ] %}
-        <form class="items-flow-box" method="post" action="/items/drive/sync" data-confirm="{{ tr(warning) }}">
-          <h3>{{ tr(label) }}</h3>
-          <p>{{ name }} · {{ tr("{count} items", count=count) }}</p>
-          <p class="muted"><time data-sync-time datetime="{{ modified }}">{{ modified }}</time></p>
-          <input type="hidden" name="back" value="{{ back|default('items') }}">
-          <input type="hidden" name="choice" value="{{ key }}">
-          <input type="hidden" name="snapshot" value="{{ comparison.snapshot }}">
-          <button class="btn" type="submit" {% if not count %}disabled{% endif %}>{{ tr(action) }}</button>
-        </form>
-      {% endfor %}
-    </div>
-    <div class="actions">
-      <a class="btn" href="/items">{{ tr("Cancel") }}</a>
-      <a class="btn" href="/items/export">{{ tr("Download items.csv") }}</a>
-      <a class="btn" target="_blank" rel="noreferrer" href="https://drive.google.com/open?id={{ comparison.file_id }}">{{ tr("View Drive copy") }}{{ icon("external", 15) }}</a>
-    </div>
+    {% include "drive_comparison.html" %}
   {% else %}
     {% if drive_connected %}
       <div class="section-head">
         <h2>{{ tr("Google Drive") }}{% if drive_title %} · {{ drive_title }}{% endif %}</h2>
         {% include "sync_button.html" %}
       </div>
-      <p>{{ tr("Sync before you start. Use Save & sync for edits, or sync again after processing batches.") }}</p>
+      <p>{{ tr("The app checks Drive when it opens. Use Save & sync after edits. Sync again after processing more batches.") }}</p>
       {% if drive_history %}
       {% from "sync_result.html" import summary with context %}
       <details class="sync-history">
@@ -50,7 +25,7 @@
     <details {% if not drive_connected or not drive_title %}open{% endif %}>
       <summary>{{ tr("Reconnect Google Drive" if drive_connected else "Connect Google Drive") }}{{ icon("down", 15) }}</summary>
       <p>{{ tr("Sign in with your own account and select the shared items.csv. Connecting leaves both copies unchanged.") }}</p>
-      <p class="muted">{{ tr("Sync reads and updates the selected CSV. Backups stay on this PC.") }}
+      <p class="muted">{{ tr("The app checks the selected CSV at startup. Only syncing can replace a copy. Backups stay on this PC.") }}
         <a href="https://strapbro.github.io/PDF-LabelEnricher/privacy.html" target="_blank" rel="noreferrer">{{ tr("Privacy policy") }}</a> ·
         <a href="https://strapbro.github.io/PDF-LabelEnricher/terms.html" target="_blank" rel="noreferrer">{{ tr("Terms of service") }}</a>
       </p>

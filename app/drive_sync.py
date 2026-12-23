@@ -1,4 +1,4 @@
-"""One user-initiated handoff of a single Google Drive CSV. No startup requests."""
+"""Read-only launch check and user-initiated transfers of one Google Drive CSV."""
 from __future__ import annotations
 
 import base64
@@ -89,7 +89,7 @@ class DriveFile:
         self.path = "/drive/v2/files/" + file_id
         self.headers = {"Authorization": "Bearer " + token}
 
-    def read(self) -> tuple[dict, bytes]:
+    def metadata(self) -> dict:
         # Drive v2 exposes the file ETag for conditional media updates.
         params = urlencode({"fields": FIELDS, "supportsAllDrives": "true"})
         meta = json.loads(_request("www.googleapis.com", self.path + "?" + params, headers=self.headers))
@@ -99,6 +99,13 @@ class DriveFile:
             raise DriveError("Select a shared CSV file you can edit. Google Sheets files are unsupported.")
         if int(meta.get("fileSize", 0)) > MAX_BYTES:
             raise DriveError("The file exceeds 5 MB. Use a manual transfer.")
+        if not meta.get("sha256Checksum"):
+            raise DriveError("Drive could not verify the file contents. Wait for the upload and try again.")
+        return meta
+
+    def read(self, meta: dict | None = None) -> tuple[dict, bytes]:
+        if meta is None:
+            meta = self.metadata()
         content = _request("www.googleapis.com", self.path + "?alt=media&supportsAllDrives=true",
                            headers=self.headers)
         if hashlib.sha256(content).hexdigest() != meta.get("sha256Checksum"):
@@ -126,6 +133,7 @@ class DriveSync:
         self.lock = threading.Lock()
         self.pending = None
         self._receipt = None
+        self.startup_pending = self.path.is_file()
 
     def _save(self, state: dict) -> None:
         protected = _protect(json.dumps(state).encode())
@@ -157,6 +165,7 @@ class DriveSync:
 
     def disconnect(self) -> None:
         with self.lock:
+            self.startup_pending = False
             self.pending = None
             self._receipt = None
             self.path.unlink(missing_ok=True)
@@ -200,6 +209,7 @@ class DriveSync:
             baseline = meta["sha256Checksum"] if data == local else None
             self._save({**client, "refresh_token": tokens["refresh_token"], "file_id": file_id,
                         "title": meta["title"], "baseline": baseline})
+            self.startup_pending = False
             self._receipt = None
 
     def _validate(self, data: bytes) -> list[dict[str, str]]:
@@ -213,22 +223,67 @@ class DriveSync:
             except (ValueError, csv.Error) as error:
                 raise DriveError("Invalid or empty item file. Choose an exported items.csv. Your data is unchanged.") from error
 
+    @staticmethod
+    def _remote(state: dict) -> DriveFile:
+        token = _tokens(state, grant_type="refresh_token", refresh_token=state["refresh_token"])
+        return DriveFile(state["file_id"], token["access_token"])
+
+    @staticmethod
+    def _snapshot(state: dict, here: str, there: str) -> str:
+        return hashlib.sha256((state["file_id"] + here + there).encode()).hexdigest()
+
+    def _comparison(self, state: dict, meta: dict, local: bytes, drive_rows: list[dict]) -> dict:
+        here = hashlib.sha256(local).hexdigest()
+        there = meta["sha256Checksum"]
+        baseline = state["baseline"]
+        changed = "drive" if here == baseline else "local" if there == baseline else ""
+        with self.db.write_lock:
+            if self.db.csv_path.read_bytes() != local:
+                raise DriveError("Items changed on this PC. Save your work and sync again.")
+            modified = datetime.fromtimestamp(self.db.csv_path.stat().st_mtime).astimezone()
+        local_rows = self.db.read_rows(io.StringIO(local.decode("utf-8-sig"), newline=""))
+        changes = item_changes(local_rows, drive_rows)
+        return {"snapshot": self._snapshot(state, here, there), "file_id": state["file_id"],
+                "title": meta["title"], "changed": changed, "conflict": baseline is not None and not changed,
+                "local_time": modified.isoformat(timespec="seconds"), "drive_time": meta.get("modifiedDate", ""),
+                "local_count": len(local_rows), "drive_count": len(drive_rows),
+                "drive_changes": changes,
+                "local_changes": {"added": changes["removed"], "removed": changes["added"],
+                                  "updated": changes["updated"]}}
+
+    def startup_check(self) -> dict | None:
+        """Compare once per app launch. Only an explicit sync may replace either file."""
+        with self.lock:
+            if not self.startup_pending:
+                return None
+            self.startup_pending = False
+            if not self.path.is_file():
+                return None
+            state = self._load()
+            remote = self._remote(state)
+            meta = remote.metadata()
+            local = self.db.csv_path.read_bytes()
+            if hashlib.sha256(local).hexdigest() == meta["sha256Checksum"]:
+                return None
+            _, shared = remote.read(meta)
+            return self._comparison(state, meta, local, self._validate(shared))
+
     def sync(self, choice: str = "", snapshot: str = "", *, expected_local: str = "") -> dict:
         with self.lock:
+            self.startup_pending = False
             self._receipt = None
             state = self._load()
             local = self.db.csv_path.read_bytes()
             here = hashlib.sha256(local).hexdigest()
             if expected_local and here != expected_local:
                 raise DriveError("Items changed on this PC. Save your work and sync again.")
-            token = _tokens(state, grant_type="refresh_token", refresh_token=state["refresh_token"])
-            remote = DriveFile(state["file_id"], token["access_token"])
+            remote = self._remote(state)
             meta, shared = remote.read()
             drive_rows = self._validate(shared)
             there = meta["sha256Checksum"]
             baseline = state["baseline"]
             # A choice applies only to the two copies shown on the comparison page.
-            current = hashlib.sha256((state["file_id"] + here + there).encode()).hexdigest()
+            current = self._snapshot(state, here, there)
             if choice and (choice not in ("local", "drive") or current != snapshot):
                 raise DriveError("A copy changed since you reviewed it. Sync again.")
             if here == there:
@@ -240,11 +295,7 @@ class DriveSync:
             elif there == baseline:
                 action = "local"
             else:
-                modified = datetime.fromtimestamp(self.db.csv_path.stat().st_mtime)
-                return {"snapshot": current, "file_id": state["file_id"], "title": meta["title"],
-                        "conflict": baseline is not None, "local_time": modified.isoformat(timespec="minutes"),
-                        "drive_time": meta.get("modifiedDate", ""), "local_count": len(self.db.load_rows()),
-                        "drive_count": len(drive_rows)}
+                return self._comparison(state, meta, local, drive_rows)
 
             changes = None
             if action == "local":

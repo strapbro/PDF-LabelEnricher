@@ -96,6 +96,111 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(csv.read_bytes(), data)
         return sync
 
+    def test_startup_only_checks_previously_linked_pcs_once_and_skips_matching_media(self):
+        unlinked = DriveSync(ItemDB(self.root / "items.csv", {}), self.root / "missing.bin")
+        self.assertIsNone(unlinked.startup_check())
+        self.assertEqual(self.cloud.grants, [])
+        linked = self.connect()
+        self.assertIsNone(linked.startup_check())
+        restarted = DriveSync(linked.db, linked.path)
+        before = restarted.path.read_bytes()
+        self.cloud.tokens.clear()
+        self.cloud.grants.clear()
+        with patch.object(DriveFile, "read", side_effect=AssertionError("unexpected media download")):
+            self.assertIsNone(restarted.startup_check())
+            self.assertIsNone(restarted.startup_check())
+        self.assertEqual((len(self.cloud.grants), len(self.cloud.tokens), self.cloud.writes), (1, 1, 0))
+        self.assertEqual(restarted.path.read_bytes(), before)
+        self.assertEqual(restarted.db.csv_path.read_bytes(), ORIGINAL)
+        self.assertFalse(restarted.db.backups_dir.exists())
+
+    def test_disconnect_or_explicit_sync_supersedes_the_launch_check(self):
+        linked = self.connect()
+        restarted = DriveSync(linked.db, linked.path)
+        restarted.sync()
+        self.assertFalse(restarted.startup_pending)
+        self.cloud.grants.clear()
+        self.assertIsNone(restarted.startup_check())
+        restarted = DriveSync(linked.db, linked.path)
+        restarted.disconnect()
+        self.assertIsNone(restarted.startup_check())
+        self.assertEqual(self.cloud.grants, [])
+
+    def test_startup_two_pc_handoff_previews_each_direction_before_backup_and_transfer(self):
+        home, work = self.connect(), self.connect("work")
+        edited = HOME + b"SKU-2,B\n"
+        home.db.csv_path.write_bytes(edited)
+        for linked, choice, here, there, writes in (
+            (home, "local", edited, ORIGINAL, 0), (work, "drive", ORIGINAL, edited, 1)
+        ):
+            with self.subTest(choice=choice):
+                restarted = DriveSync(linked.db, linked.path)
+                state = linked.path.read_bytes()
+                self.cloud.tokens.clear()
+                prompt = restarted.startup_check()
+                self.assertIsNone(restarted.startup_check())
+                self.assertEqual(len(self.cloud.tokens), 2)
+                self.assertEqual(prompt["changed"], choice)
+                self.assertFalse(prompt["conflict"])
+                self.assertEqual(prompt[choice + "_changes"], {"added": 1, "updated": 1, "removed": 0})
+                other = "drive" if choice == "local" else "local"
+                self.assertEqual(prompt[other + "_changes"], {"added": 0, "updated": 1, "removed": 1})
+                self.assertEqual(linked.db.csv_path.read_bytes(), here)
+                self.assertEqual((self.cloud.data, self.cloud.writes), (there, writes))
+                self.assertEqual(linked.path.read_bytes(), state)
+                self.assertFalse(linked.db.backups_dir.exists())
+                result = restarted.sync(choice, prompt["snapshot"])
+                self.assertEqual(result["action"], choice)
+                self.assertEqual(linked.details()[1][0]["changes"], prompt[choice + "_changes"])
+                self.assertEqual(linked.db.csv_path.read_bytes(), edited)
+                self.assertEqual(self.cloud.data, edited)
+                self.assertEqual([p.read_bytes() for p in linked.db.backups_dir.glob("*.csv")], [ORIGINAL])
+        self.assertEqual(self.cloud.writes, 1)
+
+    def test_startup_conflict_and_stale_choices_leave_changes_intact(self):
+        linked = self.connect()
+        for side in ("local", "drive"):
+            linked.db.csv_path.write_bytes(HOME)
+            self.cloud.data = WORK
+            restarted = DriveSync(linked.db, linked.path)
+            prompt = restarted.startup_check()
+            self.assertTrue(prompt["conflict"])
+            self.assertEqual(prompt["changed"], "")
+            if side == "local":
+                linked.db.csv_path.write_bytes(ORIGINAL)
+            else:
+                self.cloud.data = ORIGINAL
+            with self.assertRaisesRegex(DriveError, "changed since"):
+                restarted.sync("drive" if side == "local" else "local", prompt["snapshot"])
+            self.assertEqual(linked.db.csv_path.read_bytes(), ORIGINAL if side == "local" else HOME)
+            self.assertEqual(self.cloud.data, WORK if side == "local" else ORIGINAL)
+            self.assertEqual(self.cloud.writes, 0)
+            self.assertFalse(linked.db.backups_dir.exists())
+
+    def test_startup_rejects_invalid_or_changed_media_and_manual_sync_can_retry(self):
+        linked = self.connect()
+        self.cloud.data = b"not an item export"
+        with self.assertRaisesRegex(DriveError, "Invalid or empty"):
+            DriveSync(linked.db, linked.path).startup_check()
+
+        def interrupted(host, path, **kwargs):
+            if "alt=media" in path:
+                if side == "local":
+                    linked.db.csv_path.write_bytes(HOME)
+                else:
+                    self.cloud.data = HOME
+            return self.cloud.request(host, path, **kwargs)
+
+        for side in ("drive", "local"):
+            self.cloud.data = WORK
+            restarted = DriveSync(linked.db, linked.path)
+            with patch.object(api, "_request", interrupted), self.assertRaises(DriveError):
+                restarted.startup_check()
+            self.assertIsNone(restarted.startup_check())
+            self.assertEqual(linked.db.csv_path.read_bytes(), HOME if side == "local" else ORIGINAL)
+            self.assertEqual(self.cloud.writes, 0)
+        self.assertTrue(restarted.sync()["conflict"])
+
     def test_two_accounts_both_directions_restart_noop_backups_and_cache(self):
         a, b = self.connect(), self.connect("work")
         a.db.csv_path.write_bytes(HOME)

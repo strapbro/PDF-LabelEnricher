@@ -1,0 +1,42 @@
+{% from "icons.html" import icon %}
+{% from "sync_result.html" import counts, stamp with context %}
+<h2>
+  {% if comparison.changed == 'drive' %}{{ tr("Only Google Drive changed") }}
+  {% elif comparison.changed == 'local' %}{{ tr("Only this PC changed") }}
+  {% elif comparison.conflict %}{{ tr("Both copies changed") }}
+  {% else %}{{ tr("Choose your starting copy") }}{% endif %}
+</h2>
+{% if saved_here %}<p class="success">{{ tr("Saved on this PC. Drive is unchanged.") }}</p>{% endif %}
+<p>{{ tr("Choosing one file replaces the other after a backup. If you need edits from both, cancel and compare them first.") }}</p>
+<div class="drive-copies">
+  {% for key, label, name, count, modified, target, action, warning in [
+    ('drive', 'Google Drive', comparison.title, comparison.drive_count, comparison.drive_time,
+     'If applied to this PC', 'Use Drive copy', 'Back up this PC and replace its items.csv with the Drive copy?'),
+    ('local', 'This PC', 'items.csv', comparison.local_count, comparison.local_time,
+     'If applied to Drive', 'Use this PC’s copy', 'Back up the shared file and replace it for everyone using Drive?')
+  ] %}
+    <form class="items-flow-box" method="post" action="/items/drive/sync" data-confirm="{{ tr(warning) }}">
+      <div class="section-head">
+        <h3>{{ tr(label) }}</h3>
+        <span>{{ tr("1 item") if count == 1 else tr("{count} items", count=count) }}</span>
+      </div>
+      <div class="muted">{{ name }}{% if modified %} · {{ stamp(modified) }}{% endif %}</div>
+      {% if count %}
+        <div class="sync-counts"><strong>{{ tr(target) }}</strong>{{ counts(comparison[key ~ '_changes']) }}</div>
+      {% endif %}
+      <input type="hidden" name="back" value="{{ back|default('items') }}">
+      <input type="hidden" name="choice" value="{{ key }}">
+      <input type="hidden" name="snapshot" value="{{ comparison.snapshot }}">
+      <button class="btn{% if count and comparison.changed == key %} btn-primary{% endif %}" type="submit" {% if not count %}disabled{% endif %}>{{ tr(action) }}</button>
+    </form>
+  {% endfor %}
+</div>
+<div class="actions">
+  {% if startup %}
+    <button class="btn btn-sm" type="button" data-dismiss-check>{{ tr("Cancel") }}</button>
+  {% else %}
+    <a class="btn btn-sm" href="/items">{{ tr("Cancel") }}</a>
+  {% endif %}
+  <a class="btn btn-sm" href="/items/export">{{ tr("Download items.csv") }}</a>
+  <a class="btn btn-sm" target="_blank" rel="noreferrer" href="https://drive.google.com/open?id={{ comparison.file_id }}">{{ tr("View Drive copy") }}{{ icon("external", 15) }}</a>
+</div>

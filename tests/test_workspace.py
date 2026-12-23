@@ -312,7 +312,7 @@ class WorkspaceTests(unittest.TestCase):
                         url = f"https://strapbro.github.io/PDF-LabelEnricher/{slug}.html"
                         self.assertLess(page.index(url), page.index('action="/items/drive/connect"'))
                     for key in ("Setup file from your team (.json)", "Privacy policy", "Terms of service",
-                                "Sync reads and updates the selected CSV. Backups stay on this PC."):
+                                "The app checks the selected CSV at startup. Only syncing can replace a copy. Backups stay on this PC."):
                         label = ui.translate_ui(key, lang=lang)
                         self.assertIn(label, page)
                         if lang != "en":
@@ -356,6 +356,89 @@ class WorkspaceTests(unittest.TestCase):
         self.enterContext(patch.object(ui, "drive", sync))
         _, state = sync.begin(CLIENT, CALLBACK)
         sync.finish(state, state, "test", "shared")
+
+    def startup_request(self, origin=b"http://127.0.0.1:8080", host=b"127.0.0.1:8080"):
+        path = "/items/drive/startup"
+        req = request(path, {"check": "1"})
+        req.scope.update(server=("127.0.0.1", 8080), headers=[(b"host", host), (b"origin", origin)])
+        return endpoint(path)(req)
+
+    def test_dashboard_startup_is_read_only_and_requires_a_local_post(self):
+        self.link_drive()
+        self.assertNotIn("driveStartup", endpoint("/")(request("/")).body.decode())
+        ui.drive = drive_sync.DriveSync(self.db, ui.drive.path)
+        self.cloud.tokens.clear()
+        self.assertIn("driveStartup", endpoint("/")(request("/")).body.decode())
+        self.assertEqual(self.startup_request(origin=b"https://example.invalid").status_code, 403)
+        self.assertEqual(self.startup_request(host=b"example.invalid").status_code, 403)
+        self.assertEqual(self.cloud.tokens, [])
+        response = self.startup_request()
+        self.assertEqual((response.status_code, response.body), (204, b""))
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertNotIn("driveStartup", endpoint("/")(request("/")).body.decode())
+        self.assertEqual(self.startup_request().status_code, 204)
+        self.assertEqual(len(self.cloud.tokens), 1)
+
+    def test_startup_preview_escapes_titles_and_preserves_review_until_confirmed(self):
+        self.link_drive()
+        self.cloud.title = "<img src=x>.csv"
+        self.cloud.data = b"amazon_sku,location\nNew,B\n"
+        for lang in ("en", "ko", "zh_cn", "zh_tw"):
+            self.settings.config["ui"]["language_mode"] = lang
+            ui.drive = drive_sync.DriveSync(self.db, ui.drive.path)
+            response = self.startup_request()
+            page = response.body.decode()
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertNotIn("<img", page)
+            self.assertIn("&lt;img src=x&gt;.csv", page)
+            self.assertNotIn("refresh-test", page)
+            self.assertEqual(page.count('action="/items/drive/sync"'), 2)
+            self.assertEqual(page.count('name="back" value="dashboard"'), 2)
+            self.assertEqual(page.count('name="snapshot"'), 2)
+            self.assertEqual(page.count("data-confirm="), 2)
+            self.assertEqual(page.count("btn-primary"), 1)
+            self.assertIn("data-dismiss-check", page)
+            self.assertIn(self.cloud.modified, page)
+            self.assertIn(ui._ui("Only Google Drive changed"), page)
+            self.assertIn(ui._ui("If applied to this PC"), page)
+            self.assertIn(ui._ui("1 item"), page)
+            self.assertNotIn("1 items", page)
+            self.assertIn(ui._ui("{count} removed", count=2), page)
+            self.assertEqual(ui._needs_review_count(), 2)
+            self.assertEqual(ui.drive.details()[1], [])
+            self.assertEqual(self.cloud.writes, 0)
+
+    def test_startup_empty_pc_and_conflicts_have_no_default_winner(self):
+        self.link_drive()
+        self.db.save_rows([])
+        self.cloud.data = b"amazon_sku,location\nNew,B\n"
+        ui.drive = drive_sync.DriveSync(self.db, ui.drive.path)
+        page = self.startup_request().body.decode()
+        self.assertIn("Both copies changed", page)
+        self.assertNotIn("btn-primary", page)
+        self.assertIn("disabled>Use this PC", page)
+        _, state = ui.drive.begin(CLIENT, CALLBACK)
+        ui.drive.finish(state, state, "test", "shared")
+        ui.drive = drive_sync.DriveSync(self.db, ui.drive.path)
+        page = self.startup_request().body.decode()
+        self.assertIn("Choose your starting copy", page)
+        self.assertNotIn("btn-primary", page)
+        self.assertEqual(self.cloud.writes, 0)
+
+    def test_failed_startup_check_keeps_local_work_and_manual_retry_available(self):
+        self.link_drive()
+        for error in (drive_sync.DriveError("Could not reach Google Drive. Check your connection and sync again."),
+                      OSError("private data")):
+            ui.drive = drive_sync.DriveSync(self.db, ui.drive.path)
+            with patch.object(drive_sync, "_request", side_effect=error):
+                page = self.startup_request().body.decode()
+                self.assertIn("Working on this PC", page)
+                self.assertIn('href="/items/drive"', page)
+                self.assertNotIn("private data", page)
+                self.assertNotIn("<form", page)
+                self.assertEqual(self.startup_request().status_code, 204)
+        self.assertEqual(self.db.csv_path.read_bytes(), self.cloud.data)
+        self.assertEqual(ui.drive.sync()["action"], "equal")
 
     def edit_form(self, page="items", *, sync=True):
         path = "/items/review" if page == "review" else "/items"

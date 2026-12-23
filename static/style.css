@@ -254,7 +254,13 @@ pre { white-space: pre-wrap; margin: 0; background: var(--subtle); padding: 16px
 .drive-setup input[type=file] { display: block; width: 100%; margin-top: 8px; padding: 10px; border: 1px dashed var(--border); border-radius: 9px; background: var(--subtle); }
 .drive-setup input::file-selector-button { margin-right: 12px; padding: 7px 11px; border-radius: 7px; background: var(--surface); color: var(--blue); border: 1px solid var(--border); cursor: pointer; font: inherit; }
 .drive-setup li + li { margin-top: 8px; }
-.drive-copies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,235px),1fr)); gap: 14px; margin: 18px 0; }
+#driveChecking { margin-left: 6px; letter-spacing: normal; }
+#driveStartup { margin-bottom: var(--gap); }
+.drive-copies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,260px),1fr)); gap: 12px; margin: 14px 0; }
+.drive-copies form.items-flow-box { display: flex; flex-direction: column; gap: 9px; overflow-wrap: anywhere; }
+.drive-copies form.items-flow-box > * { margin-top: 0; }
+.drive-copies form.items-flow-box .btn { margin-top: auto; align-self: start; }
+.drive-copies .sync-counts strong { color: var(--ink); font-weight: 550; }
 .queues .drive-sync .btn { min-height: 32px; padding: 6px 10px; }
 
 /* Database and batch tables */
